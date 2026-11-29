@@ -145,6 +145,8 @@ class RingService : Service() {
         s.start(SystemClock.elapsedRealtime())
         RingController.session = s
         RingController.test = test
+        RingController.ui.value = null
+        publish()
         Store.setActiveRing(this, alarm.id, test)
         wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pb:ring").apply { acquire(2 * 60 * 60 * 1000L) }

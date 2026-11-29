@@ -74,7 +74,7 @@ class BootReceiver : BroadcastReceiver() {
         Scheduler.reschedule(c)
         val active = Store.activeRing(c)
         if (active >= 0 && !Store.isTestRing(c)) {
-            ContextCompat.startForegroundService(c, RingService.startIntent(c, active, test = false))
+            runCatching { ContextCompat.startForegroundService(c, RingService.startIntent(c, active, test = false)) }
         }
     }
 }
