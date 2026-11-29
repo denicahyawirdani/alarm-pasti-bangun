@@ -112,4 +112,50 @@ class ScreenshotTest {
             System.getProperty("shot.dir")?.let { d -> f.copyTo(File(d, "lofi_${tr.id}.wav"), overwrite = true) }
         }
     }
+
+    private fun homeWeather(name: String, w: id.pastibangun.engine.WeatherType, t: Long) {
+        MusicController.weather.value = w; UiFlags.frozenT = t
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.saveAlarms(ctx, listOf(alarm))
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        shot(name)
+        MusicController.weather.value = null; UiFlags.frozenT = 0
+    }
+
+    @Test fun weatherRain() = homeWeather("w_rain", id.pastibangun.engine.WeatherType.RAIN, 3000)
+    @Test fun weatherStormBolt() = homeWeather("w_storm", id.pastibangun.engine.WeatherType.STORM, 60)
+    @Test fun weatherSnow() = homeWeather("w_snow", id.pastibangun.engine.WeatherType.SNOW, 5000)
+    @Test fun weatherWind() = homeWeather("w_wind", id.pastibangun.engine.WeatherType.WIND, 2500)
+    @Test fun weatherCrickets() = homeWeather("w_crickets", id.pastibangun.engine.WeatherType.CRICKETS, 1000)
+
+    @Test fun musicScreenWeatherPick() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.setWeatherMode(ctx, id.pastibangun.engine.WeatherMode.PICK); Store.setWeatherType(ctx, id.pastibangun.engine.WeatherType.STORM)
+        MusicController.playing.value = true; MusicController.musicActive.value = true
+        MusicController.weather.value = id.pastibangun.engine.WeatherType.STORM; MusicController.title.value = "Kopi Senja + Badai petir"
+        UiFlags.frozenT = 1500
+        rule.setContent { PastiBangunTheme { MusicScreen() } }
+        rule.waitForIdle()
+        shot("music_weather")
+        MusicController.playing.value = false; MusicController.musicActive.value = false; MusicController.weather.value = null; UiFlags.frozenT = 0
+    }
+
+    @Test fun weatherSynthLoopsSeamlessly() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (t in id.pastibangun.engine.WeatherType.values()) {
+            val f = WeatherSynth.file(ctx, t); val b = f.readBytes()
+            val n = (b.size - 44) / 2
+            fun smp(i: Int) = ((b[44 + 2 * i].toInt() and 255) or (b[45 + 2 * i].toInt() shl 8)).toShort().toInt()
+            var peak = 0; var sum = 0.0; var dsum = 0.0
+            for (i in 0 until n) { val v = smp(i); peak = maxOf(peak, kotlin.math.abs(v)); sum += v.toDouble() * v; if (i > 0) dsum += kotlin.math.abs(v - smp(i - 1)) }
+            val rms = kotlin.math.sqrt(sum / n); val avgD = dsum / (n - 1); val wrap = kotlin.math.abs(smp(0) - smp(n - 1)).toDouble()
+            println("WEATHER ${t.name} ${"%.1f".format(n / 22050.0)}s peak=$peak rms=${rms.toInt()} avgDelta=${avgD.toInt()} wrapDelta=${wrap.toInt()}")
+            org.junit.Assert.assertTrue("durasi $t", n / 22050.0 in 44.0..46.0)
+            org.junit.Assert.assertTrue("peak $t", peak <= 28001)
+            org.junit.Assert.assertTrue("ada suara $t", rms > 800)
+            org.junit.Assert.assertTrue("loop mulus $t: wrap=$wrap avg=$avgD", wrap <= avgD * 8 + 50)
+            System.getProperty("shot.dir")?.let { d -> f.copyTo(File(d, "weather_${t.name.lowercase()}.wav"), overwrite = true) }
+        }
+    }
 }

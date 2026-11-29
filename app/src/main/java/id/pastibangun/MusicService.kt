@@ -20,17 +20,26 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import id.pastibangun.engine.SleepMusic
+import id.pastibangun.engine.SleepWeather
+import id.pastibangun.engine.WeatherMode
+import id.pastibangun.engine.WeatherType
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.random.Random
 
-/** Keadaan musik tidur untuk UI dan adegan pixel. */
+/** Keadaan suara tidur (musik dan/atau cuaca) untuk UI dan adegan pixel. */
 object MusicController {
+    /** Ada sesi suara tidur yang berjalan (musik, cuaca, atau keduanya). */
     val playing = MutableStateFlow(false)
+    /** Musik lofi sedang diputar; menentukan apakah piringan di meja berputar. */
+    val musicActive = MutableStateFlow(false)
+    /** Cuaca yang sedang berjalan; menentukan animasi di jendela. */
+    val weather = MutableStateFlow<WeatherType?>(null)
     val title = MutableStateFlow("")
     /** Sisa waktu timer; -1 = tanpa timer. */
     val remainingMs = MutableStateFlow(-1L)
     @Volatile var service: MusicService? = null
 
-    /** Musik tidak pernah boleh menyala saat Dering berlangsung. */
+    /** Suara tidur tidak pernah boleh menyala saat Dering berlangsung. */
     fun start(c: Context): Boolean {
         if (RingController.session != null) return false
         ContextCompat.startForegroundService(c, Intent(c, MusicService::class.java).setAction(MusicService.ACTION_PLAY))
@@ -40,7 +49,7 @@ object MusicController {
     fun stop() { service?.stopPlayback() }
     fun next() { service?.skip() }
     fun toggle(c: Context) { if (playing.value) stop() else start(c) }
-    fun stopForAlarm() { service?.stopPlayback(); playing.value = false }
+    fun stopForAlarm() { service?.stopPlayback(); playing.value = false; musicActive.value = false; weather.value = null }
 }
 
 class MusicService : Service() {
@@ -48,6 +57,7 @@ class MusicService : Service() {
         const val ACTION_PLAY = "pb.music.play"
         const val ACTION_STOP = "pb.music.stop"
         private const val NOTIF_ID = 77
+        private const val TICK_MS = 250L
     }
 
     private sealed interface Source { val name: String }
@@ -61,19 +71,46 @@ class MusicService : Service() {
     private var startMs = 0L
     private var timerMs = 0L
     private var running = false
+    private var musicOn = true
     private var focus: AudioFocusRequest? = null
     private var loadToken = 0
     private lateinit var audio: AudioManager
 
+    // ---- cuaca ----
+    private var wPlayer: MediaPlayer? = null
+    private var wType: WeatherType? = null
+    private var wMode = WeatherMode.OFF
+    private var wReroll = true
+    private var wRollMs = 0L
+    private var wTransStart = -1L
+    private var wPending: WeatherType? = null
+    private var wToken = 0
+    private var wGain = 1f
+    private val rnd = Random.Default
+
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
-            val elapsed = SystemClock.elapsedRealtime() - startMs
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = now - startMs
             if (SleepMusic.isFinished(elapsed, timerMs)) { stopPlayback(); return }
-            val v = SleepMusic.volumeAt(Store.musicVolume(this@MusicService), elapsed, timerMs)
-            runCatching { player?.setVolume(v, v) }
+            val mv = SleepMusic.volumeAt(Store.musicVolume(this@MusicService), elapsed, timerMs)
+            runCatching { player?.setVolume(mv, mv) }
+
+            // pergantian cuaca acak: turun pelan, ganti, naik pelan
+            if (wTransStart < 0 && wType != null && SleepWeather.rerollDue(wMode, wReroll, now - wRollMs)) {
+                wTransStart = now; wPending = SleepWeather.pickRandom(rnd, wType)
+            }
+            if (wTransStart >= 0) {
+                val p = (now - wTransStart).toFloat() / SleepWeather.CROSSFADE_MS
+                if (p >= 1f && wPending != null) { startWeather(wPending!!); wPending = null }
+                wGain = SleepWeather.crossfadeGain(p)
+                if (p >= 2f) { wTransStart = -1; wGain = 1f }
+            }
+            val wv = SleepMusic.volumeAt(Store.weatherVolume(this@MusicService), elapsed, timerMs) * wGain
+            runCatching { wPlayer?.setVolume(wv, wv) }
             MusicController.remainingMs.value = if (timerMs > 0) timerMs - elapsed else -1L
-            handler.postDelayed(this, 1000)
+            handler.postDelayed(this, TICK_MS)
         }
     }
 
@@ -82,9 +119,9 @@ class MusicService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { startInForeground("Musik tidur"); stopPlayback() }
+            ACTION_STOP -> { startInForeground("Suara tidur"); stopPlayback() }
             else -> {
-                startInForeground("Musik tidur")
+                startInForeground("Suara tidur")
                 if (RingController.session != null) { stopPlayback(); return START_NOT_STICKY }
                 if (!running) begin()
             }
@@ -93,6 +130,9 @@ class MusicService : Service() {
     }
 
     private fun begin() {
+        musicOn = Store.sleepMusicOn(this)
+        wMode = Store.weatherMode(this); wReroll = Store.weatherReroll(this)
+        if (!musicOn && wMode == WeatherMode.OFF) { stopPlayback(); return }   // tidak ada yang diputar
         val sel = Store.musicSelected(this)
         val defs = LofiSynth.tracks.filter { it.id in sel }.map { Def(it.id, it.name) }
         val users = Store.userTracks(this).filter { "u:${it.uri}" in sel }.map { User(it.name, it.uri) }
@@ -103,14 +143,22 @@ class MusicService : Service() {
         running = true
         MusicController.playing.value = true
         requestFocus()
-        play(index)
+        if (musicOn) { MusicController.musicActive.value = true; play(index) } else updateTitle("")
+        SleepWeather.resolve(wMode, Store.weatherType(this), rnd)?.let { startWeather(it) }
         handler.removeCallbacks(tick); handler.post(tick)
     }
 
+    private fun updateTitle(music: String) {
+        val w = wType?.let { weatherName(it) }
+        val t = listOfNotNull(music.takeIf { it.isNotEmpty() }, w).joinToString(" + ").ifEmpty { "Suara tidur" }
+        MusicController.title.value = t
+        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(t))
+    }
+
+    // ---- musik ----
     private fun play(i: Int) {
         val src = playlist.getOrNull(i) ?: return
-        MusicController.title.value = src.name
-        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(src.name))
+        updateTitle(src.name)
         val token = ++loadToken
         // Lagu bawaan disintesis di thread latar saat pertama kali dipakai.
         Thread {
@@ -131,21 +179,50 @@ class MusicService : Service() {
             mp.prepare(); mp.setVolume(v, v); mp.start()
             player = mp
         }.isSuccess
-        if (!ok) { if (playlist.size > 1) skip() else stopPlayback() }
+        if (!ok) { if (playlist.size > 1) skip() else { MusicController.musicActive.value = false; if (wType == null) stopPlayback() } }
     }
 
     fun skip() {
-        if (!running || playlist.isEmpty()) return
+        if (!running || !musicOn || playlist.isEmpty()) return
         index = SleepMusic.nextIndex(index, playlist.size)
         play(index)
+    }
+
+    // ---- cuaca (berulang tanpa henti) ----
+    private fun startWeather(type: WeatherType) {
+        wType = type
+        wRollMs = SystemClock.elapsedRealtime()
+        MusicController.weather.value = type
+        updateTitle(playlist.getOrNull(index)?.takeIf { musicOn }?.name ?: "")
+        val token = ++wToken
+        Thread {
+            val path = runCatching { WeatherSynth.file(this, type).absolutePath }.getOrNull()
+            handler.post {
+                if (!running || token != wToken || path == null) return@post
+                runCatching { wPlayer?.release() }
+                runCatching {
+                    val mp = MediaPlayer()
+                    mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    mp.setDataSource(path); mp.isLooping = true
+                    mp.prepare()
+                    val v = SleepMusic.volumeAt(Store.weatherVolume(this), SystemClock.elapsedRealtime() - startMs, timerMs) * wGain
+                    mp.setVolume(v, v); mp.start()
+                    wPlayer = mp
+                }
+            }
+        }.start()
     }
 
     fun stopPlayback() {
         running = false
         handler.removeCallbacks(tick)
         runCatching { player?.stop() }; runCatching { player?.release() }; player = null
+        runCatching { wPlayer?.stop() }; runCatching { wPlayer?.release() }; wPlayer = null
+        wType = null; wTransStart = -1; wPending = null; wGain = 1f
         focus?.let { audio.abandonAudioFocusRequest(it) }
         MusicController.playing.value = false
+        MusicController.musicActive.value = false
+        MusicController.weather.value = null
         MusicController.remainingMs.value = -1L
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -159,24 +236,25 @@ class MusicService : Service() {
         focus = req; audio.requestAudioFocus(req)
     }
 
-    private fun notification(title: String): Notification {
-        Scheduler.channel(this, "music", "Musik tidur", NotificationManager.IMPORTANCE_LOW)
+    private fun notification(text: String): Notification {
+        Scheduler.channel(this, "music", "Suara tidur", NotificationManager.IMPORTANCE_LOW)
         val stop = PendingIntent.getService(this, 1, Intent(this, MusicService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, "music").setSmallIcon(R.drawable.ic_notif_alarm)
-            .setContentTitle("Musik tidur").setContentText(title).setOngoing(true).setContentIntent(open)
+            .setContentTitle("Suara tidur").setContentText(text).setOngoing(true).setContentIntent(open)
             .addAction(0, "Hentikan", stop).build()
     }
 
-    private fun startInForeground(title: String) {
-        val n = notification(title)
+    private fun startInForeground(text: String) {
+        val n = notification(text)
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(NOTIF_ID, n)
     }
 
     override fun onDestroy() {
         running = false; handler.removeCallbacksAndMessages(null)
         runCatching { player?.release() }; player = null
-        MusicController.playing.value = false
+        runCatching { wPlayer?.release() }; wPlayer = null
+        MusicController.playing.value = false; MusicController.musicActive.value = false; MusicController.weather.value = null
         if (MusicController.service === this) MusicController.service = null
         super.onDestroy()
     }

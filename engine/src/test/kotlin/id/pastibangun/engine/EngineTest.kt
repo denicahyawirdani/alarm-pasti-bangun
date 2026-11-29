@@ -225,3 +225,45 @@ class SleepMusicTest {
         assertEquals(-1, SleepMusic.nextIndex(0, 0))
     }
 }
+
+class SleepWeatherTest {
+    @Test fun randomNeverRepeatsCurrent() {
+        repeat(300) { seed ->
+            val cur = WeatherType.values()[seed % WeatherType.values().size]
+            assertNotEquals(cur, SleepWeather.pickRandom(Random(seed), cur))
+        }
+    }
+
+    @Test fun randomCoversEveryType() {
+        val seen = (0 until 400).map { SleepWeather.pickRandom(Random(it), null) }.toSet()
+        assertEquals(WeatherType.values().toSet(), seen)
+    }
+
+    @Test fun resolveByMode() {
+        assertNull(SleepWeather.resolve(WeatherMode.OFF, WeatherType.RAIN, Random(1)))
+        assertEquals(WeatherType.SNOW, SleepWeather.resolve(WeatherMode.PICK, WeatherType.SNOW, Random(1)))
+        assertNotNull(SleepWeather.resolve(WeatherMode.RANDOM, WeatherType.SNOW, Random(1)))
+    }
+
+    @Test fun rerollOnlyInRandomModeWhenAllowed() {
+        val due = SleepWeather.REROLL_MS
+        assertTrue(SleepWeather.rerollDue(WeatherMode.RANDOM, true, due))
+        assertFalse(SleepWeather.rerollDue(WeatherMode.RANDOM, true, due - 1))
+        assertFalse(SleepWeather.rerollDue(WeatherMode.RANDOM, false, due * 3))
+        assertFalse(SleepWeather.rerollDue(WeatherMode.PICK, true, due * 3))
+        assertFalse(SleepWeather.rerollDue(WeatherMode.OFF, true, due * 3))
+    }
+
+    @Test fun crossfadeGoesDownThenUp() {
+        assertEquals(1f, SleepWeather.crossfadeGain(0f))
+        assertEquals(0.5f, SleepWeather.crossfadeGain(0.5f), 0.001f)
+        assertEquals(0f, SleepWeather.crossfadeGain(1f), 0.001f)
+        assertEquals(0.5f, SleepWeather.crossfadeGain(1.5f), 0.001f)
+        assertEquals(1f, SleepWeather.crossfadeGain(2f))
+    }
+
+    @Test fun weatherDefaultIsQuieterThanMusicDefaultCeiling() {
+        assertTrue(SleepWeather.RECOMMENDED_VOLUME <= 0.5f)
+        assertEquals(SleepMusic.Level.SLEEP, SleepWeather.volumeLabel(SleepWeather.RECOMMENDED_VOLUME))
+    }
+}

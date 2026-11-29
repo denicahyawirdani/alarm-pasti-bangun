@@ -103,7 +103,7 @@ private fun newAlarm() = Alarm(id = Store.newId(), hour = 6, minute = 0, days = 
 @Composable
 private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
     Row(Modifier.fillMaxWidth().background(C.Panel).padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceAround) {
-        listOf(Triple(Tab.HOME, "home", "Beranda"), Triple(Tab.MUSIC, "music", "Musik"), Triple(Tab.QR, "qr", "Kode QR"), Triple(Tab.SETTINGS, "gear", "Pengaturan")).forEach { (t, ic, name) ->
+        listOf(Triple(Tab.HOME, "home", "Beranda"), Triple(Tab.MUSIC, "music", "Tidur"), Triple(Tab.QR, "qr", "Kode QR"), Triple(Tab.SETTINGS, "gear", "Pengaturan")).forEach { (t, ic, name) ->
             val col = if (t == tab) C.Amber else C.Lav
             Column(Modifier.clickable { onTab(t) }.padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PixelIcon(ic, 18.dp, col); T(name, 12, col)

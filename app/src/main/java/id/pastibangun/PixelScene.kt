@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import id.pastibangun.engine.WeatherType
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
@@ -159,10 +160,11 @@ private fun clock(p: Px, cx0: Int, cy: Int, r: Int, t: Long, ring: Boolean) {
 
 private fun windowFrame(p: Px, x: Int, y: Int, w: Int, h: Int) { p.r("#2b2140", x - 2, y - 2, w + 4, h + 4); p.r("#6b4b3a", x - 1, y - 1, w + 2, h + 2) }
 
-private fun sceneRoom(p: Px, t: Long, ring: Boolean, music: Boolean) {
+private fun sceneRoom(p: Px, t: Long, ring: Boolean, music: Boolean, weather: WeatherType?) {
     val H = hourFloat(); val dayish = H >= 6 && H < 18.7f
     p.r(if (dayish) "#6a5a8a" else "#2a2142", 0, 0, 96, 64)
     windowFrame(p, 22, 6, 52, 30); skyBlock(p, 22, 6, 52, 30, H, t); skyline(p, 22, 36, 52, H, t)
+    if (!ring) weatherOverlay(p, 22, 6, 52, 30, weather, t)
     p.r("#6b4b3a", 47, 6, 2, 30); p.r("#6b4b3a", 22, 20, 52, 2)
     p.r("#b86a3c", 9, 44, 8, 8); p.r("#4cae6a", 10, 34, 2, 10); p.r("#4cae6a", 14, 36, 2, 8); p.r("#7ad28f", 8, 36, 3, 2); p.r("#7ad28f", 15, 34, 3, 2)
     p.r("#6b4b3a", 84, 36, 2, 16); p.r("#fbbf24", 80, 30, 10, 7); p.r("#fde68a", 81, 31, 8, 3)
@@ -174,6 +176,55 @@ private fun sceneRoom(p: Px, t: Long, ring: Boolean, music: Boolean) {
     if (ring) clock(p, 66, 43, 8, t, true) else recordPlayer(p, 58, 43, t, music)
 }
 
+
+/** Animasi cuaca di dalam jendela. Semua gerak berulang dan terukur (bukan acak bebas), seperti loop lofi. */
+private fun weatherOverlay(p: Px, x: Int, y: Int, w: Int, h: Int, type: WeatherType?, t: Long) {
+    if (type == null) return
+    when (type) {
+        WeatherType.RAIN, WeatherType.STORM -> {
+            val storm = type == WeatherType.STORM
+            p.r("#2a3040", x, y, w, h, a = if (storm) .38f else .26f)
+            val n = if (storm) 44 else 28; val speed = if (storm) 38 else 55
+            for (i in 0 until n) {
+                val yy = (((t / speed) + i * 13) % (h + 6)).toInt() - 3
+                val sx = x + (i * 37 + 11) % w - yy / 4
+                if (sx in x until x + w && yy in 0 until h) p.r("#a9c8ee", sx, y + yy, 1, 2, a = .85f)
+            }
+            if (storm) {
+                val ph = t % 9000
+                if (ph < 140 || ph in 300..380) {
+                    p.r("#ffffff", x, y, w, h, a = .5f)
+                    if (ph < 140) { val bx0 = x + w * 6 / 10
+                        for (k in 0 until 14) { val bx = bx0 + (if ((k / 4) % 2 == 0) (k % 4) / 2 else -((k % 4) / 2)); if (y + k < y + h) p.r("#fff6b0", bx, y + k, 1, 2) } }
+                }
+            }
+        }
+        WeatherType.SNOW -> {
+            p.r("#dfe8f5", x, y, w, h, a = .12f)
+            for (i in 0 until 24) {
+                val fy = (((t / 150) + i * 7) % (h + 4)).toInt() - 2
+                val fx = x + (i * 29 + 7) % w + (sin(t / 700.0 + i) * 2).toInt()
+                if (fx in x until x + w && fy in 0 until h) { val big = i % 5 == 0; p.r("#ffffff", fx, y + fy, if (big) 2 else 1, if (big) 2 else 1, a = .9f) }
+            }
+        }
+        WeatherType.WIND -> {
+            for (i in 0 until 7) {
+                val sy = y + (i * 5 + 2) % h
+                val sx = x + (((t / 35) + i * 19) % (w + 20)).toInt() - 10
+                for (k in 0 until 9) if (sx + k in x until x + w) p.r("#d6e6fa", sx + k, sy, 1, 1, a = .55f * (1f - abs(k - 4) / 5f))
+            }
+        }
+        WeatherType.CRICKETS -> {
+            for (i in 0 until 8) {
+                val bx = x + (i * 23 + 5) % w; val by = y + h * 45 / 100 + (i * 11) % (h / 2)
+                val dx = (sin(t / 900.0 + i * 1.7) * 3).toInt(); val dy = (cos(t / 1100.0 + i) * 2).toInt()
+                val ph = ((t / 220) + i * 3) % 8
+                val a = if (ph < 3) 1f else if (ph < 5) .4f else 0f
+                if (a > 0f) { p.r("#e8ff7a", bx + dx, by + dy, 1, 1, a = a); p.r("#e8ff7a", bx + dx - 1, by + dy, 3, 1, a = a * .25f) }
+            }
+        }
+    }
+}
 
 /** Pemutar piringan hitam di meja. Diam saat musik mati; saat menyala piringan berputar, lengan turun, dan not naik berulang. */
 private fun recordPlayer(p: Px, px: Int, py: Int, t: Long, playing: Boolean) {
@@ -221,9 +272,10 @@ private fun sceneFull(p: Px, t: Long, ring: Boolean) {
     p.r("#b86a3c", 5, 128, 8, 7); p.r("#4cae6a", 6, 119, 2, 9); p.r("#4cae6a", 10, 121, 2, 7)
 }
 
-private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean) {
+private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean, weather: WeatherType?) {
     val H = hourFloat(); val h = 30
     skyBlock(p, 0, 0, 96, h, H, t); skyline(p, 0, h, 96, H, t)
+    if (!ring) weatherOverlay(p, 0, 0, 96, h - 6, weather, t)
     p.r("#6b4b3a", 0, h - 6, 96, 6); p.r("#8a5a3c", 0, h - 6, 96, 1)
     cat(p, 60, h - 16, t, ring); clock(p, 18, h - 15, 7, t, ring)
     if (!ring) recordPlayer(p, 36, h - 15, t, music)
@@ -232,7 +284,8 @@ private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean) {
 @Composable
 fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier) {
     var t by remember { mutableLongStateOf(UiFlags.frozenT) }
-    val music by MusicController.playing.collectAsState()
+    val music by MusicController.musicActive.collectAsState()
+    val weather by MusicController.weather.collectAsState()
     if (UiFlags.animate) LaunchedEffect(Unit) {
         var last = 0L
         while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now } }
@@ -240,7 +293,7 @@ fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier
     Canvas(modifier.fillMaxWidth().aspectRatio(layout.w / layout.h.toFloat())) {
         val s = size.width / layout.w
         val p = Px(this, s)
-        when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring, music); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring, music) }
+        when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring, music, weather); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring, music, weather) }
     }
 }
 
@@ -267,6 +320,11 @@ private val ICONS = mapOf(
     "pause" to listOf("##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##"),
     "next" to listOf("#....#", "##...#", "###..#", "####.#", "###..#", "##...#", "#....#"),
     "music" to listOf("..####", "..#..#", "..#..#", "..#...", "###...", "###..."),
+    "rain" to listOf("..####..", ".######.", "########", ".######.", "..#..#..", ".#..#...", "..#..#.."),
+    "storm" to listOf("..####..", ".######.", "########", "..###...", "...##...", "..##....", "...#...."),
+    "wind" to listOf("#####...", "......#.", "..#####.", "........", "########", "......#.", "....###."),
+    "snow" to listOf("#..#..#", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "#..#..#"),
+    "moon" to listOf("..###.", ".##...", "##....", "##....", ".##...", "..###."),
     "up" to listOf("...#...", "..###..", ".#####.", "#######"),
     "down" to listOf("#######", ".#####.", "..###..", "...#..."),
 )

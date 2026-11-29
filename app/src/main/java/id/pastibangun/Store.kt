@@ -75,6 +75,18 @@ object Store {
         prefs(c).edit().putString("musicUser", a.toString()).apply()
     }
 
+    // ---- Cuaca tidur ----
+    fun sleepMusicOn(c: Context) = prefs(c).getBoolean("sleepMusicOn", true)
+    fun setSleepMusicOn(c: Context, v: Boolean) = prefs(c).edit().putBoolean("sleepMusicOn", v).apply()
+    fun weatherMode(c: Context) = runCatching { id.pastibangun.engine.WeatherMode.valueOf(prefs(c).getString("wMode", "OFF")!!) }.getOrDefault(id.pastibangun.engine.WeatherMode.OFF)
+    fun setWeatherMode(c: Context, m: id.pastibangun.engine.WeatherMode) = prefs(c).edit().putString("wMode", m.name).apply()
+    fun weatherType(c: Context) = runCatching { id.pastibangun.engine.WeatherType.valueOf(prefs(c).getString("wType", "RAIN")!!) }.getOrDefault(id.pastibangun.engine.WeatherType.RAIN)
+    fun setWeatherType(c: Context, t: id.pastibangun.engine.WeatherType) = prefs(c).edit().putString("wType", t.name).apply()
+    fun weatherVolume(c: Context) = prefs(c).getFloat("wVol", id.pastibangun.engine.SleepWeather.RECOMMENDED_VOLUME)
+    fun setWeatherVolume(c: Context, v: Float) = prefs(c).edit().putFloat("wVol", v).apply()
+    fun weatherReroll(c: Context) = prefs(c).getBoolean("wReroll", true)
+    fun setWeatherReroll(c: Context, v: Boolean) = prefs(c).edit().putBoolean("wReroll", v).apply()
+
     // ---- Dering yang sedang aktif (bertahan saat proses dimatikan) ----
     fun activeRing(c: Context): Long = prefs(c).getLong("activeRing", -1)
     fun isTestRing(c: Context) = prefs(c).getBoolean("activeTest", false)
