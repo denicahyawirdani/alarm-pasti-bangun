@@ -143,6 +143,7 @@ class RingService : Service() {
     }
 
     private fun begin(alarm: Alarm, test: Boolean) {
+        MusicController.stopForAlarm()   // alarm selalu menang atas musik tidur
         running = true
         val s = RingSession(alarm)
         s.start(SystemClock.elapsedRealtime())

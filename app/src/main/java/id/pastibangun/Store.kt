@@ -54,6 +54,27 @@ object Store {
     fun sleepHours(c: Context) = prefs(c).getInt("sleepHours", 8)
     fun setSleepHours(c: Context, h: Int) = prefs(c).edit().putInt("sleepHours", h).apply()
 
+    // ---- Musik tidur ----
+    data class UserTrack(val name: String, val uri: String)
+    fun musicVolume(c: Context) = prefs(c).getFloat("musicVol", id.pastibangun.engine.SleepMusic.RECOMMENDED_VOLUME)
+    fun setMusicVolume(c: Context, v: Float) = prefs(c).edit().putFloat("musicVol", v).apply()
+    fun musicTimerMin(c: Context) = prefs(c).getInt("musicTimer", id.pastibangun.engine.SleepMusic.DEFAULT_TIMER_MIN)
+    fun setMusicTimerMin(c: Context, m: Int) = prefs(c).edit().putInt("musicTimer", m).apply()
+    /** Id lagu terpilih: id bawaan atau "u:<uri>" untuk lagu sendiri. Kosong berarti belum memilih (semua bawaan). */
+    fun musicSelected(c: Context): Set<String> =
+        prefs(c).getStringSet("musicSel", null) ?: LofiSynth.tracks.map { it.id }.toSet()
+    fun setMusicSelected(c: Context, s: Set<String>) = prefs(c).edit().putStringSet("musicSel", s).apply()
+    fun userTracks(c: Context): List<UserTrack> {
+        val raw = prefs(c).getString("musicUser", null) ?: return emptyList()
+        return runCatching {
+            val a = JSONArray(raw); (0 until a.length()).map { val o = a.getJSONObject(it); UserTrack(o.getString("n"), o.getString("u")) }
+        }.getOrDefault(emptyList())
+    }
+    fun saveUserTracks(c: Context, l: List<UserTrack>) {
+        val a = JSONArray(); l.forEach { a.put(JSONObject().put("n", it.name).put("u", it.uri)) }
+        prefs(c).edit().putString("musicUser", a.toString()).apply()
+    }
+
     // ---- Dering yang sedang aktif (bertahan saat proses dimatikan) ----
     fun activeRing(c: Context): Long = prefs(c).getLong("activeRing", -1)
     fun isTestRing(c: Context) = prefs(c).getBoolean("activeTest", false)

@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { HOME, QR, SETTINGS }
+private enum class Tab { HOME, MUSIC, QR, SETTINGS }
 private val DAY_LABEL = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 @Composable
@@ -86,7 +86,8 @@ fun App() {
                     when (tab) {
                         Tab.HOME -> HomeScreen(alarms, permTick, onEdit = { editing = it }, onNew = { creating = true },
                             onToggle = { a, on -> Store.upsert(ctx, a.copy(enabled = on)); refresh() },
-                            onSettings = { tab = Tab.SETTINGS })
+                            onSettings = { tab = Tab.SETTINGS }, onMusic = { tab = Tab.MUSIC })
+                        Tab.MUSIC -> MusicScreen()
                         Tab.QR -> QrScreen()
                         Tab.SETTINGS -> SettingsScreen(permTick)
                     }
@@ -102,9 +103,9 @@ private fun newAlarm() = Alarm(id = Store.newId(), hour = 6, minute = 0, days = 
 @Composable
 private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
     Row(Modifier.fillMaxWidth().background(C.Panel).padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceAround) {
-        listOf(Triple(Tab.HOME, "home", "Beranda"), Triple(Tab.QR, "qr", "Kode QR"), Triple(Tab.SETTINGS, "gear", "Pengaturan")).forEach { (t, ic, name) ->
+        listOf(Triple(Tab.HOME, "home", "Beranda"), Triple(Tab.MUSIC, "music", "Musik"), Triple(Tab.QR, "qr", "Kode QR"), Triple(Tab.SETTINGS, "gear", "Pengaturan")).forEach { (t, ic, name) ->
             val col = if (t == tab) C.Amber else C.Lav
-            Column(Modifier.clickable { onTab(t) }.padding(horizontal = 16.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.clickable { onTab(t) }.padding(horizontal = 10.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PixelIcon(ic, 18.dp, col); T(name, 12, col)
             }
         }
@@ -113,7 +114,7 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
 
 // ================= BERANDA (varian D) =================
 @Composable
-private fun HomeScreen(alarms: List<Alarm>, permTick: Int, onEdit: (Alarm) -> Unit, onNew: () -> Unit, onToggle: (Alarm, Boolean) -> Unit, onSettings: () -> Unit) {
+private fun HomeScreen(alarms: List<Alarm>, permTick: Int, onEdit: (Alarm) -> Unit, onNew: () -> Unit, onToggle: (Alarm, Boolean) -> Unit, onSettings: () -> Unit, onMusic: () -> Unit) {
     val ctx = LocalContext.current
     val listState = rememberLazyListState()
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40 } }
@@ -133,6 +134,8 @@ private fun HomeScreen(alarms: List<Alarm>, permTick: Int, onEdit: (Alarm) -> Un
         Box(Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))) {
             PixelScene(if (collapsed) SceneLayout.BANNER else SceneLayout.ROOM, ring = false)
         }
+        Spacer(Modifier.height(6.dp))
+        MusicBar(onMusic)
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             T("Alarm saya", 19)
             val n = next

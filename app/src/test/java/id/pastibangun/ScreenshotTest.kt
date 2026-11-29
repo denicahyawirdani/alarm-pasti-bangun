@@ -68,4 +68,48 @@ class ScreenshotTest {
         rule.waitForIdle()
         shot("home")
     }
+
+    private fun homeWithMusic(name: String, t: Long) {
+        MusicController.playing.value = true; MusicController.title.value = "Hujan Malam"
+        UiFlags.frozenT = t
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.saveAlarms(ctx, listOf(alarm))
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        shot(name)
+        MusicController.playing.value = false; UiFlags.frozenT = 0
+    }
+
+    @Test fun homeMusicA() = homeWithMusic("home_music_a", 0)
+    @Test fun homeMusicB() = homeWithMusic("home_music_b", 1800)
+
+    @Test fun musicScreen() {
+        MusicController.playing.value = true; MusicController.title.value = "Kopi Senja"; MusicController.remainingMs.value = 1_325_000
+        UiFlags.frozenT = 900
+        rule.setContent { PastiBangunTheme { MusicScreen() } }
+        rule.waitForIdle()
+        shot("music_screen")
+        MusicController.playing.value = false; MusicController.remainingMs.value = -1; UiFlags.frozenT = 0
+    }
+
+    @Test fun lofiSynthProducesValidLoop() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (tr in LofiSynth.tracks) {
+            val t0 = System.currentTimeMillis()
+            val f = LofiSynth.file(ctx, tr.id)
+            val bytes = f.readBytes()
+            val samples = (bytes.size - 44) / 2
+            val sec = samples / 22050.0
+            var peak = 0; var sum = 0.0
+            for (i in 0 until samples) { val v = (bytes[44 + 2 * i].toInt() and 255) or (bytes[45 + 2 * i].toInt() shl 8); val sv = v.toShort().toInt(); peak = maxOf(peak, kotlin.math.abs(sv)); sum += sv.toDouble() * sv }
+            val rms = kotlin.math.sqrt(sum / samples)
+            println("LOFI ${tr.id} ${"%.1f".format(sec)}s peak=$peak rms=${rms.toInt()} gen=${System.currentTimeMillis() - t0}ms")
+            org.junit.Assert.assertTrue("durasi ${tr.id}", sec in 50.0..70.0)
+            org.junit.Assert.assertTrue("tidak clipping ${tr.id}", peak < 32001)
+            org.junit.Assert.assertTrue("ada suara ${tr.id}", rms > 1500)
+            org.junit.Assert.assertEquals("RIFF", String(bytes, 0, 4))
+            // WAV hasil sintesis disalin untuk didengarkan/diperiksa
+            System.getProperty("shot.dir")?.let { d -> f.copyTo(File(d, "lofi_${tr.id}.wav"), overwrite = true) }
+        }
+    }
 }

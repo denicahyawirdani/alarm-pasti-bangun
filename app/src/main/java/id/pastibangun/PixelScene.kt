@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Dimatikan hanya oleh tes tangkapan layar agar tampilan bisa dianggap diam. */
-object UiFlags { @Volatile var animate = true }
+object UiFlags { @Volatile var animate = true; @Volatile var frozenT = 0L }
 
 enum class SceneLayout(val w: Int, val h: Int) { ROOM(96, 64), FULL(72, 156), BANNER(96, 30) }
 
@@ -159,7 +159,7 @@ private fun clock(p: Px, cx0: Int, cy: Int, r: Int, t: Long, ring: Boolean) {
 
 private fun windowFrame(p: Px, x: Int, y: Int, w: Int, h: Int) { p.r("#2b2140", x - 2, y - 2, w + 4, h + 4); p.r("#6b4b3a", x - 1, y - 1, w + 2, h + 2) }
 
-private fun sceneRoom(p: Px, t: Long, ring: Boolean) {
+private fun sceneRoom(p: Px, t: Long, ring: Boolean, music: Boolean) {
     val H = hourFloat(); val dayish = H >= 6 && H < 18.7f
     p.r(if (dayish) "#6a5a8a" else "#2a2142", 0, 0, 96, 64)
     windowFrame(p, 22, 6, 52, 30); skyBlock(p, 22, 6, 52, 30, H, t); skyline(p, 22, 36, 52, H, t)
@@ -171,7 +171,43 @@ private fun sceneRoom(p: Px, t: Long, ring: Boolean) {
     }
     p.r("#6b4b3a", 4, 52, 88, 3); p.r("#4b3326", 4, 55, 88, 9); p.r("#8a5a3c", 4, 52, 88, 1)
     cat(p, 32, 41, t, ring)
-    if (ring) clock(p, 66, 43, 8, t, true)
+    if (ring) clock(p, 66, 43, 8, t, true) else recordPlayer(p, 58, 43, t, music)
+}
+
+
+/** Pemutar piringan hitam di meja. Diam saat musik mati; saat menyala piringan berputar, lengan turun, dan not naik berulang. */
+private fun recordPlayer(p: Px, px: Int, py: Int, t: Long, playing: Boolean) {
+    val OUT = "#2b2140"; val VIN = "#17121f"; val GRV = "#3a3150"
+    p.r(OUT, px - 1, py + 3, 22, 7); p.r("#6b4b3a", px, py + 4, 20, 5); p.r("#8a5a3c", px, py + 4, 20, 1)
+    p.r("#3b2f5b", px + 15, py + 6, 3, 1); p.r("#fbbf24", px + 3, py + 6, 1, 1)   // tombol
+    val cx = px + 8; val cy = py + 3
+    for (dy in -3..3) for (dx in -8..8) {
+        val e = (dx / 7.5) * (dx / 7.5) + (dy / 2.6) * (dy / 2.6)
+        if (e <= 1.0) {
+            val g = (dx / 5.0) * (dx / 5.0) + (dy / 1.7) * (dy / 1.7)
+            p.r(if (g in 0.8..1.0) GRV else VIN, cx + dx, cy + dy)
+        }
+    }
+    for (dy in -1..1) for (dx in -2..2) p.r("#fbbf24", cx + dx, cy + dy)
+    p.r("#f1dfc0", cx, cy)
+    val th = if (playing) t / 350.0 else 0.8
+    for (sgn in intArrayOf(1, -1)) p.r("#9a8fc4", (cx + kotlin.math.cos(th) * 5.5 * sgn).roundToInt(), (cy + sin(th) * 1.9 * sgn).roundToInt())
+    // lengan jarum
+    val pivX = px + 17; val pivY = py + 1
+    if (playing) p.line("#cfc3ff", pivX.toFloat(), pivY.toFloat(), (cx + 4).toFloat(), (cy + 1).toFloat())
+    else p.line("#cfc3ff", pivX.toFloat(), pivY.toFloat(), (px + 14).toFloat(), (py - 2).toFloat())
+    p.r("#fbbf24", pivX, pivY, 2, 2)
+    if (playing) {
+        val ph = ((t / 500) % 6).toInt()
+        for (k in 0 until 3) {
+            val st = (ph + k * 2) % 6
+            if (st < 5) {
+                val a = 1f - st * .18f; val nx = px + 3 + k * 5 + (st % 2); val ny = py - 3 - st * 2
+                val col = if (k % 2 == 0) "#9be7ff" else "#fbbf24"
+                p.r(col, nx, ny + 3, 2, 1, a); p.r(col, nx + 1, ny, 1, 3, a); p.r(col, nx + 2, ny, 1, 1, a)
+            }
+        }
+    }
 }
 
 private fun sceneFull(p: Px, t: Long, ring: Boolean) {
@@ -185,16 +221,18 @@ private fun sceneFull(p: Px, t: Long, ring: Boolean) {
     p.r("#b86a3c", 5, 128, 8, 7); p.r("#4cae6a", 6, 119, 2, 9); p.r("#4cae6a", 10, 121, 2, 7)
 }
 
-private fun sceneBanner(p: Px, t: Long, ring: Boolean) {
+private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean) {
     val H = hourFloat(); val h = 30
     skyBlock(p, 0, 0, 96, h, H, t); skyline(p, 0, h, 96, H, t)
     p.r("#6b4b3a", 0, h - 6, 96, 6); p.r("#8a5a3c", 0, h - 6, 96, 1)
     cat(p, 60, h - 16, t, ring); clock(p, 18, h - 15, 7, t, ring)
+    if (!ring) recordPlayer(p, 36, h - 15, t, music)
 }
 
 @Composable
 fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier) {
-    var t by remember { mutableLongStateOf(0L) }
+    var t by remember { mutableLongStateOf(UiFlags.frozenT) }
+    val music by MusicController.playing.collectAsState()
     if (UiFlags.animate) LaunchedEffect(Unit) {
         var last = 0L
         while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now } }
@@ -202,7 +240,7 @@ fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier
     Canvas(modifier.fillMaxWidth().aspectRatio(layout.w / layout.h.toFloat())) {
         val s = size.width / layout.w
         val p = Px(this, s)
-        when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring) }
+        when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring, music); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring, music) }
     }
 }
 
@@ -224,6 +262,11 @@ private val ICONS = mapOf(
     "shake" to listOf("..#####..", "#.#...#.#", "#.#...#.#", "#.#...#.#", "#.#...#.#", "#.#####.#", "..#####.."),
     "steps" to listOf(".##.....", "####....", "####....", ".##.....", "...##...", "..####..", "..####..", "...##..."),
     "snooze" to listOf("#####", "...#.", "..#..", ".#...", "#####"),
+    "disc" to listOf("..####..", ".#....#.", "#..##..#", "#.#..#.#", "#.#..#.#", "#..##..#", ".#....#.", "..####.."),
+    "play" to listOf("#....", "##...", "###..", "####.", "###..", "##...", "#...."),
+    "pause" to listOf("##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##"),
+    "next" to listOf("#....#", "##...#", "###..#", "####.#", "###..#", "##...#", "#....#"),
+    "music" to listOf("..####", "..#..#", "..#..#", "..#...", "###...", "###..."),
     "up" to listOf("...#...", "..###..", ".#####.", "#######"),
     "down" to listOf("#######", ".#####.", "..###..", "...#..."),
 )

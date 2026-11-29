@@ -172,3 +172,56 @@ class MathTest {
         assertEquals(a + b, p.answer)
     }
 }
+
+class SleepMusicTest {
+    private val min = 60_000L
+
+    @Test fun recommendedVolumeIsSleepFriendly() {
+        assertEquals(SleepMusic.Level.SLEEP, SleepMusic.level(SleepMusic.RECOMMENDED_VOLUME))
+        assertTrue(SleepMusic.RECOMMENDED_VOLUME <= SleepMusic.SLEEP_FRIENDLY_MAX)
+    }
+
+    @Test fun levels() {
+        assertEquals(SleepMusic.Level.MEDIUM, SleepMusic.level(0.5f))
+        assertEquals(SleepMusic.Level.LOUD, SleepMusic.level(0.9f))
+    }
+
+    @Test fun clampKeepsVolumeAudibleButBounded() {
+        assertEquals(SleepMusic.MIN_VOLUME, SleepMusic.clampVolume(0f))
+        assertEquals(1f, SleepMusic.clampVolume(3f))
+    }
+
+    @Test fun noTimerMeansConstantVolume() {
+        assertEquals(0.25f, SleepMusic.volumeAt(0.25f, 5 * 60 * min, 0))
+        assertFalse(SleepMusic.isFinished(999 * min, 0))
+    }
+
+    @Test fun fullVolumeBeforeFadeThenFadesToZero() {
+        val timer = 30 * min
+        assertEquals(0.3f, SleepMusic.volumeAt(0.3f, 10 * min, timer))
+        val mid = SleepMusic.volumeAt(0.3f, timer - 30_000, timer)
+        assertTrue(mid > 0f && mid < 0.3f, "mid=$mid")
+        assertEquals(0.15f, mid, 0.001f)
+        assertEquals(0f, SleepMusic.volumeAt(0.3f, timer, timer))
+        assertTrue(SleepMusic.isFinished(timer, timer))
+    }
+
+    @Test fun fadeIsMonotonicallyDecreasing() {
+        val timer = 15 * min
+        var prev = Float.MAX_VALUE
+        var t = timer - SleepMusic.FADE_MS
+        while (t <= timer) { val v = SleepMusic.volumeAt(0.25f, t, timer); assertTrue(v <= prev); prev = v; t += 5_000 }
+    }
+
+    @Test fun shortTimerStillFades() {
+        val timer = 20_000L
+        val v = SleepMusic.volumeAt(0.25f, 10_000, timer)
+        assertEquals(0.125f, v, 0.001f)
+    }
+
+    @Test fun playlistWrapsAndHandlesEmpty() {
+        assertEquals(1, SleepMusic.nextIndex(0, 3))
+        assertEquals(0, SleepMusic.nextIndex(2, 3))
+        assertEquals(-1, SleepMusic.nextIndex(0, 0))
+    }
+}

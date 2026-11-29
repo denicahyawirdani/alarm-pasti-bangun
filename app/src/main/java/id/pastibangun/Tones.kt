@@ -51,7 +51,7 @@ object Tones {
         return out.toShortArray()
     }
 
-    private fun wav(samples: ShortArray): ByteArray {
+    internal fun wav(samples: ShortArray): ByteArray {
         val data = samples.size * 2
         val b = ByteArrayOutputStream()
         fun i32(v: Int) { b.write(v and 255); b.write(v shr 8 and 255); b.write(v shr 16 and 255); b.write(v shr 24 and 255) }
