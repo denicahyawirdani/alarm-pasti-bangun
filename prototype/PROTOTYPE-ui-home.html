@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE — Pasti Bangun UI (buang setelah dipilih)</title>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* PROTOTYPE: throwaway. Pertanyaan: "Tampilan Beranda & Dering seperti apa?" */
+:root{
+  --midnight:#1E1B2E; --indigo:#3B2F5B; --lav:#8D829F; --cream:#F1DFC0; --peach:#D99A6C;
+  --amber:#FBBF24; --mint:#34D399; --rose:#F87171;
+  --panel:rgba(30,27,46,.82); --line:rgba(141,130,159,.45);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#14111f;color:var(--cream);font-family:'Pixelify Sans',monospace;display:flex;align-items:center;justify-content:center;padding:12px 12px 84px;min-height:100vh}
+.phone{width:min(390px,100%);height:min(800px,calc(100vh - 110px));min-height:640px;border-radius:36px;border:5px solid var(--indigo);background:var(--midnight);position:relative;overflow:hidden;box-shadow:0 0 0 3px #00000055,0 20px 60px #0009}
+canvas{display:block;width:100%;image-rendering:pixelated}
+.px{font-family:'Press Start 2P',monospace}
+.abs{position:absolute;inset:0}
+.col{display:flex;flex-direction:column}
+.panel{background:var(--panel);border:2px solid var(--line);border-radius:14px;backdrop-filter:blur(2px)}
+.btn{border:0;border-radius:14px;padding:14px 16px;font:600 17px 'Pixelify Sans',monospace;color:#2a1d05;background:var(--amber);box-shadow:0 4px 0 #b9860f;cursor:pointer;display:flex;gap:8px;align-items:center;justify-content:center;width:100%}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b9860f}
+.btn.ghost{background:transparent;color:var(--cream);border:2px solid var(--line);box-shadow:none}
+.btn.danger{background:var(--rose);box-shadow:0 4px 0 #a84040;color:#2a0a0a}
+.chip{font-size:13px;padding:3px 8px;border-radius:99px;background:rgba(141,130,159,.28);border:1px solid var(--line);white-space:nowrap}
+.chip.on{background:var(--amber);color:#2a1d05;border-color:transparent}
+.sw{width:54px;height:30px;border-radius:99px;background:#4b4560;position:relative;border:0;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--cream);transition:.15s}
+.sw.on{background:var(--mint)} .sw.on::after{left:27px}
+.sw.locked{opacity:.55;cursor:not-allowed}
+.tabbar{display:flex;justify-content:space-around;padding:8px 6px 14px;background:var(--panel);border-top:2px solid var(--line);font-size:13px}
+.tabbar div{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--lav)} .tabbar .act{color:var(--amber)}
+.dots{display:flex;gap:4px}.dots i{width:20px;height:20px;border-radius:6px;font:normal 11px/20px 'Pixelify Sans';text-align:center;background:rgba(141,130,159,.25)}
+.dots i.on{background:var(--amber);color:#2a1d05}
+.sub{color:var(--lav);font-size:14px}
+/* switcher */
+#bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:99;display:flex;gap:10px;align-items:center;background:#fff;color:#111;border-radius:99px;padding:8px 14px;box-shadow:0 6px 24px #000a;font:600 14px system-ui,sans-serif;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 16px)}
+#bar button{border:0;background:#111;color:#fff;border-radius:99px;min-width:30px;height:30px;padding:0 10px;cursor:pointer;font:600 14px system-ui}
+#bar button.sel{background:#7c3aed}
+#bar input{width:110px}
+.ring-shake{animation:shk .16s steps(2) infinite}
+@keyframes shk{0%{transform:translateX(-2px)}100%{transform:translateX(2px)}}
+.blink{animation:bl 1s steps(2) infinite}@keyframes bl{50%{opacity:.25}}
+.bar-fill{height:10px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}.bar-fill>i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),var(--rose))}
+input.ans{width:100%;background:#120f1d;border:2px solid var(--line);color:var(--cream);border-radius:12px;padding:12px;font:600 26px 'Press Start 2P',monospace;text-align:center}
+</style>
+</head>
+<body>
+<div class="phone" id="phone"></div>
+
+<div id="bar">
+  <button id="prev">‹</button>
+  <span id="vlabel"></span>
+  <button id="next">›</button>
+  <span style="opacity:.3">|</span>
+  <button id="mHome" class="sel">Beranda</button>
+  <button id="mRing">Dering</button>
+  <span style="opacity:.3">|</span>
+  <label>Jam: <span id="hlabel">otomatis</span> <input id="hour" type="range" min="-1" max="23" step="1" value="-1"></label>
+</div>
+
+<script>
+/* ===== PROTOTYPE — semua data palsu, tanpa persistensi ===== */
+const VARIANTS = {A:'Kamar (referensi)', B:'Meja jam (layar penuh)', C:'Daftar alarm'};
+const q = new URLSearchParams(location.search);
+let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'A';
+let mode = q.get('mode')==='ring' ? 'ring':'home';
+let simHour = -1;
+let alarmOn = true;
+let snoozeLeft = 3, snoozed = false, backup = false, taskStep = 1;
+const ALARMS = [
+ {t:'06:00', label:'Kerja', days:[1,1,1,1,1,0,0], on:true,  tasks:['QR','Matematika'], mode:'Acak 1'},
+ {t:'08:30', label:'Akhir pekan', days:[0,0,0,0,0,1,1], on:true, tasks:['Langkah 30'], mode:'Tetap'},
+ {t:'13:00', label:'Tidur siang', days:[0,0,0,0,0,0,1], on:false, tasks:['Goyang 40'], mode:'Tetap'},
+];
+const DAYS=['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+
+/* ---------- waktu ---------- */
+function now(){const d=new Date();return d;}
+function hourF(){ if(simHour>=0) return simHour+ (new Date().getMinutes()/60); const d=now(); return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600; }
+function hh(){return simHour>=0?simHour:now().getHours()}
+function mm(){return now().getMinutes()}
+const pad=n=>String(n).padStart(2,'0');
+function clockText(){return pad(hh())+':'+pad(mm())}
+function dateText(){const d=now();return ['Min','Sen','Sel','Rab','Kam','Jum','Sab'][d.getDay()]+', '+d.getDate()+' '+['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][d.getMonth()]+' '+d.getFullYear()}
+function phaseName(h){return h<5||h>=19?'Malam':h<7?'Subuh':h<11?'Pagi':h<15?'Siang':h<18?'Sore':'Petang'}
+
+/* ---------- langit mengikuti jam ---------- */
+// [jam, atas, bawah, bintang(0-1)]
+const SKY=[[0,'#14112a','#2d2450',1],[4.5,'#1e1b3a','#3b2f5b',1],[6,'#6b5b95','#f0a58a',.3],[8,'#6fb7ee','#f3d9b0',0],
+ [11,'#4aa3ee','#bfe6fb',0],[15,'#5aa8ea','#dff0fa',0],[17,'#e58a52','#f9c76e',0],[18.7,'#6a4a96','#e0764a',.3],[20,'#2a2250','#4a3470',.9],[24,'#14112a','#2d2450',1]];
+const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+const mix=(a,b,t)=>'#'+hex(a).map((v,i)=>Math.round(v+(hex(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
+function sky(h){
+  for(let i=0;i<SKY.length-1;i++){const a=SKY[i],b=SKY[i+1]; if(h>=a[0]&&h<=b[0]){const t=(h-a[0])/(b[0]-a[0]);
+    return {top:mix(a[1],b[1],t),bot:mix(a[2],b[2],t),stars:a[3]+(b[3]-a[3])*t};}}
+  return {top:SKY[0][1],bot:SKY[0][2],stars:1};
+}
+
+/* ---------- pixel helpers ---------- */
+const R=(c,col,x,y,w=1,h=1)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)};
+function line(c,col,x0,y0,x1,y1){x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;
+  for(;;){R(c,col,x0,y0);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
+function disc(c,col,cx,cy,r){for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r+r*.6)R(c,col,cx+x,cy+y)}
+function ringpx(c,col,cx,cy,r,th=1.2){for(let y=-r-1;y<=r+1;y++)for(let x=-r-1;x<=r+1;x++){const d=Math.hypot(x,y);if(d<=r+.4&&d>r-th)R(c,col,cx+x,cy+y)}}
+function skyBlock(c,x,y,w,h,H,t){
+  const s=sky(H);
+  for(let i=0;i<h;i++)R(c,mix(s.top,s.bot,i/(h-1||1)),x,y+i,w,1);
+  if(s.stars>.05){for(let i=0;i<14;i++){const sx=x+((i*37)%w),sy=y+((i*53)%Math.max(2,h-6));
+    const tw=((Math.floor(t/700)+i)%4===0)?.4:1; c.globalAlpha=s.stars*tw;R(c,'#fff6d8',sx,sy);c.globalAlpha=1}}
+  // matahari 6–18, bulan 18–6 (busur di dalam jendela)
+  const day=H>=6&&H<18, p=day?(H-6)/12:((H+6)%24)/12;
+  const cx=x+4+(w-8)*p, cy=y+h-3-Math.sin(p*Math.PI)*(h-10);
+  if(day){disc(c,'#fff1a8',cx,cy,3);disc(c,'#ffd84a',cx,cy,2)} else {disc(c,'#f8ecc0',cx,cy,3);disc(c,s.top,cx+2,cy-1,2)}
+  // awan loop (geser per langkah, bukan gerak bebas)
+  if(day){const o=Math.floor(t/900)%w;c.globalAlpha=.85;for(const [bx,by] of [[8,3],[w*.6,6]]){const px=x+((bx+o)%(w+8))-4;R(c,'#fff',px,y+by,7,2);R(c,'#fff',px+2,y+by-1,4,1)}c.globalAlpha=1}
+}
+function skyline(c,x,y,w,H,t){
+  const night=H<6||H>=18.7; const col=night?'#241c42':(H>=17?'#6b4a7a':'#7a8fb8');
+  const hs=[6,10,7,13,8,11,5,9,12,7,10,6,8,11];let cx=x;
+  hs.forEach((bh,i)=>{if(cx>=x+w)return;const bw=5+(i%3);R(c,col,cx,y-bh,bw,bh);
+    if(night)for(let wy=y-bh+2;wy<y-1;wy+=3)for(let wx=cx+1;wx<cx+bw-1;wx+=2)if((wx*7+wy*3+Math.floor(t/4000))%5>1)R(c,'#fbbf24',wx,wy);cx+=bw});
+}
+
+/* ---------- kucing: loop pendek, posisi tetap ---------- */
+function cat(c,x,y,t,ring){
+  const CR='#F1DFC0',PE='#D99A6C',DK='#5a3d4a',PK='#e58a8a',OUT='#2b2140';
+  const inhale=ring?0:(Math.floor(t/700)%2);           // napas 1.4 dtk
+  const tail=Math.floor(t/(ring?160:650))%2;           // ekor 2 posisi
+  const ear=(!ring&&Math.floor(t/4200)%6===5)?1:0;     // telinga berkedut sesekali
+  const blink=(!ring&&Math.floor(t/3000)%5===4);
+  const bh=6+inhale, by=y+10-bh;
+  // badan
+  R(c,OUT,x+5,by-1,15,bh+2);R(c,CR,x+6,by,13,bh);R(c,PE,x+11,by,6,2);R(c,PE,x+8,by+3,3,2);R(c,CR,x+8,y+10,12,1);
+  // kepala
+  const hy=y+(ring?0:1);
+  R(c,OUT,x-1,hy+1,10,9);R(c,CR,x,hy+2,8,7);
+  R(c,OUT,x-1,hy+(ear?-1:0),3,3);R(c,PE,x,hy+(ear?0:1),2,2);
+  R(c,OUT,x+6,hy+(ear?0:0),3,3);R(c,PE,x+6,hy+1,2,2);
+  R(c,PE,x+3,hy+2,2,2);
+  if(ring){R(c,OUT,x+1,hy+4,2,3);R(c,'#fff',x+1,hy+4);R(c,OUT,x+5,hy+4,2,3);R(c,'#fff',x+5,hy+4)}
+  else if(blink){R(c,'#9a7a5a',x+1,hy+5,2,1);R(c,'#9a7a5a',x+5,hy+5,2,1)}
+  else {R(c,DK,x+1,hy+5,2,1);R(c,DK,x+5,hy+5,2,1)}
+  R(c,PK,x+3,hy+6,2,1);
+  // ekor
+  if(tail){R(c,OUT,x+19,by,3,2);R(c,CR,x+19,by+1,3,1);R(c,OUT,x+21,by-3,2,4);R(c,PE,x+22,by-3,1,3)}
+  else {R(c,OUT,x+19,by+3,4,2);R(c,CR,x+19,by+3,3,1);R(c,PE,x+22,by+3,1,1);R(c,OUT,x+22,by+1,2,3);R(c,PE,x+23,by+1,1,2)}
+  // Zzz berputar (loop tetap) / tanda seru
+  if(ring){ if(Math.floor(t/250)%2)R(c,'#fbbf24',x+3,y-4,1,3),R(c,'#fbbf24',x+3,y,1,1) }
+  else {const ph=Math.floor(t/600)%6; for(let k=0;k<3;k++){const s=(ph+k*2)%6; if(s<4){c.globalAlpha=1-s*.22;const zx=x+8+k*3+s,zy=y-s*2-1-k; R(c,'#cfc3ff',zx,zy,3,1);R(c,'#cfc3ff',zx+1,zy+1);R(c,'#cfc3ff',zx,zy+2,3,1);c.globalAlpha=1}}}
+}
+
+/* ---------- jam weker ---------- */
+function clock(c,cx,cy,r,t,ring){
+  const o=ring?(Math.floor(t/90)%2?1:-1):0; cx+=o;
+  const ORG='#f08a1c',DORG='#b85a0c',CR='#fbeed2';
+  // lonceng & kaki
+  disc(c,DORG,cx-Math.round(r*.75),cy-Math.round(r*.85),Math.round(r*.35)+1);disc(c,ORG,cx-Math.round(r*.75),cy-Math.round(r*.85),Math.round(r*.35));
+  disc(c,DORG,cx+Math.round(r*.75),cy-Math.round(r*.85),Math.round(r*.35)+1);disc(c,ORG,cx+Math.round(r*.75),cy-Math.round(r*.85),Math.round(r*.35));
+  R(c,'#6b3a1c',cx-Math.round(r*.7),cy+r-1,3,3);R(c,'#6b3a1c',cx+Math.round(r*.7)-2,cy+r-1,3,3);
+  R(c,DORG,cx-1,cy-r-3,3,2);
+  disc(c,'#8a3f0a',cx,cy,r+1);disc(c,ORG,cx,cy,r);disc(c,CR,cx,cy,r-2);
+  for(let i=0;i<12;i++){const a=i/12*Math.PI*2;const rr=r-3;R(c,i%3===0?'#3b2f5b':'#9b8a74',cx+Math.round(Math.sin(a)*rr),cy-Math.round(Math.cos(a)*rr))}
+  const H=hourF(),m=(H%1)*60;
+  const ha=((H%12)/12)*Math.PI*2, ma=(m/60)*Math.PI*2;
+  line(c,'#3b2f5b',cx,cy,cx+Math.sin(ha)*(r*.5),cy-Math.cos(ha)*(r*.5));
+  line(c,'#3b2f5b',cx,cy,cx+Math.sin(ma)*(r*.75),cy-Math.cos(ma)*(r*.75));
+  R(c,'#f87171',cx,cy);
+  if(ring&&Math.floor(t/180)%2){for(const s of [-1,1]){for(let k=0;k<2;k++){line(c,'#fff6d8',cx+s*(r+3+k*3),cy-3,cx+s*(r+4+k*3),cy);line(c,'#fff6d8',cx+s*(r+4+k*3),cy,cx+s*(r+3+k*3),cy+3)}}}
+}
+
+/* ---------- komposisi adegan per layout ---------- */
+function windowFrame(c,x,y,w,h){R(c,'#2b2140',x-2,y-2,w+4,h+4);R(c,'#6b4b3a',x-1,y-1,w+2,h+2)}
+function sceneRoom(c,W,Hh,t,ring){ // 96x64
+  const H=hourF();const dayish=H>=6&&H<18.7;
+  const wall=dayish?'#6a5a8a':'#2a2142';
+  R(c,wall,0,0,W,Hh);
+  windowFrame(c,22,6,52,30);skyBlock(c,22,6,52,30,H,t);skyline(c,22,36,52,H,t);
+  R(c,'#6b4b3a',47,6,2,30);R(c,'#6b4b3a',22,20,52,2);
+  // tanaman
+  R(c,'#b86a3c',9,44,8,8);R(c,'#4cae6a',10,34,2,10);R(c,'#4cae6a',14,36,2,8);R(c,'#7ad28f',8,36,3,2);R(c,'#7ad28f',15,34,3,2);
+  // lampu
+  const night=!dayish; R(c,'#6b4b3a',84,36,2,16);R(c,'#fbbf24',80,30,10,7);R(c,'#fde68a',81,31,8,3);
+  if(night){c.globalAlpha=.16;disc(c,'#fbbf24',85,34,13);c.globalAlpha=1}
+  // meja
+  R(c,'#6b4b3a',4,52,88,3);R(c,'#4b3326',4,55,88,9);R(c,'#8a5a3c',4,52,88,1);
+  cat(c,32,41,t,ring);
+  if(ring)clock(c,66,43,8,t,true);
+}
+function sceneFull(c,W,Hh,t,ring){ // 72x156
+  const H=hourF();const dayish=H>=6&&H<18.7;
+  R(c,dayish?'#6a5a8a':'#251d3e',0,0,W,Hh);
+  skyBlock(c,0,0,W,64,H,t);skyline(c,0,64,W,H,t);
+  R(c,'#6b4b3a',0,64,W,3);R(c,dayish?'#5a4b7a':'#1f1836',0,67,W,Hh-67);
+  // jendela kayu (bingkai) di tepi
+  R(c,'#6b4b3a',0,0,3,64);R(c,'#6b4b3a',W-3,0,3,64);
+  // meja
+  R(c,'#8a5a3c',0,112,W,2);R(c,'#4b3326',0,114,W,Hh-114);
+  clock(c,22,98,11,t,ring);
+  cat(c,38,102,t,ring);
+  R(c,'#b86a3c',5,128,8,7);R(c,'#4cae6a',6,119,2,9);R(c,'#4cae6a',10,121,2,7);
+  if(!dayish){c.globalAlpha=.14;disc(c,'#fbbf24',60,100,16);c.globalAlpha=1}
+}
+function sceneBanner(c,W,Hh,t,ring){ // 96x34
+  const H=hourF();
+  skyBlock(c,0,0,W,Hh,H,t);skyline(c,0,Hh,W,H,t);
+  R(c,'#6b4b3a',0,Hh-6,W,6);R(c,'#8a5a3c',0,Hh-6,W,1);
+  cat(c,60,Hh-16,t,ring);
+  clock(c,18,Hh-15,7,t,ring);
+}
+
+/* ---------- UI per varian ---------- */
+function nextAlarmText(){return 'Besok 06:00 · dalam 8 j 12 m'}
+function homeHeader(){return `<div style="display:flex;justify-content:space-between;padding:14px 18px 0;color:var(--lav)"><span>⚙</span><span style="color:var(--amber)">${phaseName(hourF())}</span></div>`}
+function tabbar(){return `<div class="tabbar"><div class="act">🏠<span>Beranda</span></div><div>▮▮<span>Statistik</span></div><div>⚙<span>Pengaturan</span></div></div>`}
+function swHtml(){return `<button class="sw ${alarmOn?'on':''}" id="sw" title="Saklar Alarm"></button>`}
+
+function viewA(){
+  return `<div class="col" style="height:100%;background:var(--midnight)">
+    ${homeHeader()}
+    <div style="text-align:center;padding:8px 0 2px"><span class="px" style="font-size:44px;letter-spacing:2px">${clockText()}</span></div>
+    <div class="sub" style="text-align:center">— ${dateText()} —</div>
+    <div class="panel" style="margin:12px 16px;padding:10px 14px;display:flex;align-items:center;gap:10px">
+      <span style="color:var(--mint);font-size:20px">${alarmOn?'✔':'○'}</span>
+      <div style="flex:1"><div style="color:${alarmOn?'var(--mint)':'var(--lav)'};font-size:18px">${alarmOn?'Alarm Aktif':'Alarm Mati'}</div><div class="sub" style="font-size:13px">${nextAlarmText()}</div></div>${swHtml()}</div>
+    <div style="margin:0 16px;border-radius:14px;overflow:hidden;border:2px solid var(--line)"><canvas id="cv" width="96" height="64"></canvas></div>
+    <div style="margin:12px 16px 0;display:flex;gap:6px;flex-wrap:wrap"><span class="chip on">QR</span><span class="chip on">Matematika</span><span class="chip">Jeda 5m × 3</span><span class="chip">Eskalasi</span></div>
+    <div style="padding:12px 16px 10px;margin-top:auto"><button class="btn" id="goManage">⏰ Kelola Alarm</button></div>
+    ${tabbar()}</div>`;
+}
+function viewB(){
+  return `<div class="abs"><canvas id="cv" width="72" height="156" style="height:100%;width:100%"></canvas></div>
+  <div class="abs col" style="justify-content:space-between;pointer-events:none">
+    <div style="pointer-events:auto">${homeHeader()}<div style="text-align:center;margin-top:6px"><div class="px" style="font-size:40px;text-shadow:0 3px 0 #0007">${clockText()}</div><div class="sub" style="color:var(--cream);text-shadow:0 2px 0 #0008">${dateText()}</div></div></div>
+    <div style="pointer-events:auto;padding:0 14px 12px" class="col">
+      <div class="panel" style="padding:12px 14px;display:flex;gap:12px;align-items:center;margin-bottom:10px">
+        <div style="flex:1"><div class="sub" style="font-size:13px">Alarm berikutnya</div><div class="px" style="font-size:20px;margin:4px 0">06:00</div>
+          <div class="dots">${DAYS.map((d,i)=>`<i class="${ALARMS[0].days[i]?'on':''}">${d[0]}</i>`).join('')}</div></div>${swHtml()}</div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><span class="chip on">QR</span><span class="chip on">Matematika</span><span class="chip">Cadangan: Matematika</span></div>
+      <button class="btn" id="goManage">＋ Kelola Alarm</button>
+    </div>
+  </div>`;
+}
+function viewC(){
+  return `<div class="col" style="height:100%;background:var(--midnight)">
+    <div style="position:relative"><canvas id="cv" width="96" height="34"></canvas>
+      <div class="abs" style="padding:14px 18px;display:flex;justify-content:space-between;color:var(--cream);text-shadow:0 2px 0 #0008"><span>⚙</span><span class="px" style="font-size:20px">${clockText()}</span></div></div>
+    <div style="padding:12px 16px 4px;display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:20px">Alarm saya</span><span class="sub">${ALARMS.filter(a=>a.on).length} aktif</span></div>
+    <div class="col" style="gap:10px;padding:6px 16px;overflow:auto;flex:1">
+      ${ALARMS.map((a,i)=>`<div class="panel" style="padding:12px 14px;opacity:${(i===0?alarmOn:a.on)?1:.55}">
+        <div style="display:flex;align-items:center;gap:10px"><span class="px" style="font-size:22px;flex:1">${a.t}</span>${i===0?swHtml():`<button class="sw ${a.on?'on':''}"></button>`}</div>
+        <div class="sub" style="margin:2px 0 8px">${a.label}</div>
+        <div class="dots" style="margin-bottom:8px">${DAYS.map((d,k)=>`<i class="${a.days[k]?'on':''}">${d[0]}</i>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${a.tasks.map(x=>`<span class="chip on">${x}</span>`).join('')}<span class="chip">${a.mode}</span><span class="chip">Jeda 5m×3</span></div></div>`).join('')}
+    </div>
+    <div style="padding:10px 16px 8px;display:flex;gap:10px"><button class="btn ghost" style="flex:1">🧪 Uji Dering</button><button class="btn" style="flex:1">＋ Alarm</button></div>
+    ${tabbar()}</div>`;
+}
+const VIEW={A:viewA,B:viewB,C:viewC};
+
+/* ---------- layar Dering ---------- */
+function viewRing(){
+  const esc=true;
+  const task = backup ? {t:'CADANGAN · Soal 3/10',q:'47 × 8 − 19 × 4 = ?'} : {t:'Tugas 1/2 · Matematika',q:'24 × 7 + 31 = ?'};
+  const body = snoozed ? `<div class="panel" style="padding:18px;text-align:center"><div class="px" style="font-size:12px;color:var(--amber)">JEDA</div>
+        <div class="px" style="font-size:34px;margin:10px 0">04:58</div><div class="sub">Suara kembali otomatis. Sisa jeda: ${snoozeLeft}×</div></div>`
+   : `<div class="panel" style="padding:14px"><div class="sub" style="font-size:13px;margin-bottom:6px">${task.t}</div>
+        <div class="px" style="font-size:18px;line-height:1.5;text-align:center;margin:8px 0">${task.q}</div>
+        <input class="ans" inputmode="numeric" placeholder="?"><button class="btn" style="margin-top:10px" id="check">Periksa</button></div>`;
+  return `<div class="abs"><canvas id="cv" width="72" height="156" style="height:100%;width:100%"></canvas></div>
+  <div class="abs" style="background:linear-gradient(#000a,#0000 35%,#000c)"></div>
+  <div class="abs col" style="justify-content:space-between;padding:16px 14px 14px">
+    <div style="text-align:center"><div class="px ${snoozed?'':'ring-shake'}" style="font-size:44px;text-shadow:0 3px 0 #000">${clockText()}</div>
+      <div style="color:${snoozed?'var(--lav)':'var(--rose)'};font-size:18px;margin-top:6px" class="${snoozed?'':'blink'}">${snoozed?'Hening sementara':'⏰ DERING — bangun!'}</div>
+      <div class="bar-fill" style="margin:10px 24px 0"><i style="width:62%"></i></div>
+      <div class="sub" style="font-size:12px;margin-top:4px">Batas waktu tugas 01:54 · Eskalasi ${esc?'aktif':'mati'}</div></div>
+    <div class="col" style="gap:10px">
+      ${body}
+      <div style="display:flex;gap:8px">
+        <button class="btn ghost" id="snz" style="flex:1" ${snoozeLeft<1&&!snoozed?'disabled':''}>${snoozed?'(menunggu)':(snoozeLeft>0?`Jeda 5 mnt · sisa ${snoozeLeft}`:'Jeda habis')}</button>
+        <button class="btn ghost" id="bk" style="flex:1">${backup?'Kembali ke tugas':'Pakai Tugas Cadangan'}</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--lav)"><span>🔒 Saklar Alarm terkunci</span><span>Tidak ada tombol “matikan”</span></div>
+    </div></div>`;
+}
+
+/* ---------- render ---------- */
+const phone=document.getElementById('phone');
+let cv,ctx,layout;
+function render(){
+  phone.innerHTML = mode==='ring'?viewRing():VIEW[variant]();
+  cv=document.getElementById('cv');ctx=cv&&cv.getContext('2d');ctx&&(ctx.imageSmoothingEnabled=false);
+  layout = mode==='ring'?'full':({A:'room',B:'full',C:'banner'})[variant];
+  const sw=document.getElementById('sw');
+  if(sw){ if(mode==='ring')sw.classList.add('locked'); sw.onclick=()=>{alarmOn=!alarmOn;render()} }
+  const $=id=>document.getElementById(id);
+  $('snz')&&($('snz').onclick=()=>{if(!snoozed&&snoozeLeft>0){snoozed=true;snoozeLeft--;render();setTimeout(()=>{snoozed=false;render()},2500)}});
+  $('bk')&&($('bk').onclick=()=>{backup=!backup;render()});
+  $('check')&&($('check').onclick=()=>{});
+  document.getElementById('vlabel').textContent=variant+' — '+VARIANTS[variant];
+  $('mHome').className=mode==='home'?'sel':'';$('mRing').className=mode==='ring'?'sel':'';
+  document.body.style.background=mix(sky(hourF()).top,'#14111f',.8);
+}
+function frame(t){
+  if(ctx){const W=cv.width,Hh=cv.height;ctx.clearRect(0,0,W,Hh);
+    const ring=mode==='ring'&&!snoozed;
+    ({room:sceneRoom,full:sceneFull,banner:sceneBanner})[layout](ctx,W,Hh,t,ring);}
+  requestAnimationFrame(frame);
+}
+setInterval(()=>{ if(!document.querySelector('input.ans:focus')) { const s=clockText(); if(s!==frame.last){frame.last=s;render()} } },1000);
+function setVariant(v){variant=v;const u=new URL(location);u.searchParams.set('variant',v);history.replaceState(null,'',u);render()}
+const keys=Object.keys(VARIANTS);
+document.getElementById('prev').onclick=()=>setVariant(keys[(keys.indexOf(variant)+keys.length-1)%keys.length]);
+document.getElementById('next').onclick=()=>setVariant(keys[(keys.indexOf(variant)+1)%keys.length]);
+document.getElementById('mHome').onclick=()=>{mode='home';render()};
+document.getElementById('mRing').onclick=()=>{mode='ring';render()};
+document.getElementById('hour').oninput=e=>{simHour=+e.target.value;document.getElementById('hlabel').textContent=simHour<0?'otomatis':pad(simHour)+':00';render()};
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&document.activeElement.type!=='range')return;
+  if(e.key==='ArrowLeft')document.getElementById('prev').click();if(e.key==='ArrowRight')document.getElementById('next').click()});
+render();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
