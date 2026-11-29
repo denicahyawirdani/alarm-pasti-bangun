@@ -57,8 +57,11 @@ object RingController {
         return r
     }
 
-    fun taskDone() {
-        session?.completeCurrentTask()
+    /** Hanya menerima penyelesaian untuk tugas yang sedang aktif; panggilan ganda (mis. QR terbaca tiap frame) diabaikan. */
+    fun taskDone(index: Int, backup: Boolean) {
+        val s = session ?: return
+        if (s.state != RingState.RINGING || s.taskIndex != index || s.usingBackup != backup) return
+        s.completeCurrentTask()
         RingService.instance?.refresh()
     }
 

@@ -10,14 +10,17 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +34,7 @@ import kotlin.random.Random
 class RingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setShowWhenLocked(true); setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).requestDismissKeyguard(this, null)
@@ -53,7 +57,8 @@ fun RingScreen(onFinish: () -> Unit) {
     var showEffort by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(300) } }
+    var clock by remember { mutableStateOf(LocalTime.now()) }
+    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); clock = LocalTime.now(); delay(300) } }
     // Tunggu layanan menyiapkan sesi; kalau tidak ada Dering aktif, tutup.
     LaunchedEffect(ui) {
         val u = ui
@@ -61,65 +66,75 @@ fun RingScreen(onFinish: () -> Unit) {
         else if (u == null) { delay(4000); if (RingController.ui.value == null) onFinish() }
     }
     val u = ui
-    Box(Modifier.fillMaxSize().background(C.Midnight)) {
-        if (u == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("Memuat...", 18) }; return@Box }
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Column(Modifier.fillMaxSize().background(C.Midnight).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        if (u == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("Memuat...", 18) }; return@Column }
         val snoozed = u.state == RingState.SNOOZED
-        PixelScene(SceneLayout.FULL, ring = !snoozed, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent, Color(0xCC000000)))))
-        Column(Modifier.fillMaxSize().padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(10.dp))
-                val t = LocalTime.now()
-                T("%02d:%02d".format(t.hour, t.minute), 44, pixel2 = true)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PixelIcon("alarm", 18.dp, if (snoozed) C.Lav else C.Rose); Spacer(Modifier.width(6.dp))
-                    T(if (snoozed) "Hening sementara" else if (u.escalated) "ESKALASI! Selesaikan tugasmu" else "DERING, bangun!", 18, if (snoozed) C.Lav else C.Rose)
-                }
-                if (u.alarm.label.isNotBlank()) T(u.alarm.label, 14, C.Lav)
-                if (u.test) T("Mode uji coba", 13, C.Amber)
+        val statusColor = if (snoozed) C.Lav else C.Rose
+
+        // ---- Kepala: jam dan status (tetap, tidak ikut menggulir) ----
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            T("%02d:%02d".format(clock.hour, clock.minute), if (imeOpen) 30 else 44, pixel2 = true)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(99.dp)).background(statusColor.copy(alpha = .18f)).padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PixelIcon("alarm", 16.dp, statusColor); Spacer(Modifier.width(8.dp))
+                T(if (snoozed) "Hening sementara" else if (u.escalated) "ESKALASI! Selesaikan tugasmu" else "DERING, bangun!", 15, statusColor, bold = true)
             }
-            Spacer(Modifier.height(260.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (snoozed) {
-                    val left = ((u.snoozeUntilMs - now) / 1000).coerceAtLeast(0)
-                    Panel(Modifier.fillMaxWidth()) {
-                        T("JEDA", 12, C.Amber, pixel2 = true)
-                        T("%02d:%02d".format(left / 60, left % 60), 34, pixel2 = true, modifier = Modifier.padding(vertical = 10.dp))
-                        T("Suara kembali otomatis. Sisa jeda: ${u.snoozesLeft}x", 14, C.Lav)
-                    }
-                } else {
-                    Panel(Modifier.fillMaxWidth()) {
-                        val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1}/${u.taskCount}"
-                        u.task?.let { task ->
-                            T("$label | ${taskLabel(task)}", 13, C.Lav)
-                            Spacer(Modifier.height(8.dp))
-                            key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone() } }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PButton(
-                            if (u.snoozesLeft > 0) "Jeda ${u.alarm.snooze.durationMinutes} mnt | sisa ${u.snoozesLeft}" else "Jeda habis",
-                            Modifier.weight(1f), ghost = true, enabled = u.snoozesLeft > 0
-                        ) {
-                            if (u.alarm.snooze.requiresEffort) showEffort = true
-                            else RingController.snooze(false)
-                        }
-                        if (!u.usingBackup) PButton("Tugas Cadangan", Modifier.weight(1f), ghost = true) { RingController.useBackup() }
+            val sub = listOfNotNull(u.alarm.label.takeIf { it.isNotBlank() }, if (u.test) "Mode uji coba" else null).joinToString(" | ")
+            if (sub.isNotEmpty()) T(sub, 13, C.Lav, modifier = Modifier.padding(top = 4.dp))
+        }
+
+        // ---- Adegan di kartu sendiri (mengecil saat papan ketik muncul) ----
+        Box(Modifier.padding(horizontal = 14.dp).clip(RoundedCornerShape(14.dp))) {
+            PixelScene(if (imeOpen) SceneLayout.BANNER else SceneLayout.ROOM, ring = !snoozed)
+        }
+
+        // ---- Tengah: tugas atau hitung mundur Jeda (satu-satunya bagian yang menggulir) ----
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp, 10.dp, 14.dp, 6.dp)) {
+            if (snoozed) {
+                val left = ((u.snoozeUntilMs - now) / 1000).coerceAtLeast(0)
+                Panel(Modifier.fillMaxWidth()) {
+                    T("JEDA", 12, C.Amber, pixel2 = true)
+                    T("%02d:%02d".format(left / 60, left % 60), 34, pixel2 = true, modifier = Modifier.padding(vertical = 10.dp))
+                    T("Suara kembali otomatis. Sisa jeda: ${u.snoozesLeft}x", 14, C.Lav)
+                }
+            } else {
+                Panel(Modifier.fillMaxWidth()) {
+                    val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1} dari ${u.taskCount}"
+                    u.task?.let { task ->
+                        T("$label | ${taskLabel(task)}", 13, C.Lav)
+                        Spacer(Modifier.height(10.dp))
+                        key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone(u.taskIndex, u.usingBackup) } }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { PixelIcon("lock", 14.dp, C.Lav); Spacer(Modifier.width(6.dp)); T("Saklar Alarm terkunci", 13, C.Lav) }
-                    T("Tidak ada tombol matikan", 13, C.Lav)
+            }
+            msg?.let { T(it, 13, C.Rose, modifier = Modifier.padding(top = 6.dp)) }
+        }
+
+        // ---- Bawah: Jeda dan Tugas Cadangan (tetap terlihat) ----
+        Column(Modifier.fillMaxWidth().padding(14.dp, 4.dp, 14.dp, 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!snoozed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PButton(
+                    if (u.snoozesLeft > 0) "Jeda ${u.alarm.snooze.durationMinutes} mnt\n(sisa ${u.snoozesLeft}x)" else "Jeda habis",
+                    Modifier.weight(1f), ghost = true, enabled = u.snoozesLeft > 0
+                ) {
+                    if (u.alarm.snooze.requiresEffort) showEffort = true else RingController.snooze(false)
                 }
-                msg?.let { T(it, 13, C.Rose) }
+                if (!u.usingBackup) PButton("Tugas\nCadangan", Modifier.weight(1f), ghost = true) { RingController.useBackup() }
+            }
+            if (!imeOpen) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                PixelIcon("lock", 13.dp, C.Lav); Spacer(Modifier.width(6.dp))
+                T("Saklar Alarm terkunci. Tidak ada tombol matikan.", 12, C.Lav)
             }
         }
-        if (showEffort) EffortDialog(onCancel = { showEffort = false }) {
-            showEffort = false
-            val r = RingController.snooze(true)
-            msg = if (r == SnoozeResult.Started) null else "Jeda tidak bisa dipakai"
-        }
+    }
+    if (showEffort) EffortDialog(onCancel = { showEffort = false }) {
+        showEffort = false
+        val r = RingController.snooze(true)
+        msg = if (r == SnoozeResult.Started) null else "Jeda tidak bisa dipakai"
     }
 }
 

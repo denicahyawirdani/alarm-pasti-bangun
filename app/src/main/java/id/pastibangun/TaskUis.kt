@@ -58,6 +58,7 @@ fun MathTask(amount: Int, difficulty: Int, onDone: () -> Unit) {
     var problem by remember { mutableStateOf(MathChallenge.generate(difficulty, Random.Default)) }
     var input by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var doneOnce by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         T("Soal ${solved + 1} dari $amount", 13, C.Lav)
         Spacer(Modifier.height(6.dp))
@@ -74,7 +75,7 @@ fun MathTask(amount: Int, difficulty: Int, onDone: () -> Unit) {
         PButton("Periksa", Modifier.fillMaxWidth()) {
             if (input.toIntOrNull() == problem.answer) {
                 solved++; input = ""; wrong = false
-                if (solved >= amount) onDone() else problem = MathChallenge.generate(difficulty, Random.Default)
+                if (solved >= amount) { if (!doneOnce) { doneOnce = true; onDone() } } else problem = MathChallenge.generate(difficulty, Random.Default)
             } else { wrong = true; input = "" }
         }
     }
@@ -85,6 +86,7 @@ fun ShakeTask(amount: Int, onDone: () -> Unit) {
     val ctx = LocalContext.current
     var count by remember { mutableIntStateOf(0) }
     val doneState by rememberUpdatedState(onDone)
+    var fired by remember { mutableStateOf(false) }
     val sm = remember { ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val acc = remember { sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }
     DisposableEffect(Unit) {
@@ -93,7 +95,7 @@ fun ShakeTask(amount: Int, onDone: () -> Unit) {
             override fun onSensorChanged(e: SensorEvent) {
                 val g = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2])
                 val now = SystemClock.elapsedRealtime()
-                if (g > 24f && now - last > 250) { last = now; count++; if (count >= amount) doneState() }
+                if (g > 24f && now - last > 250 && !fired) { last = now; count++; if (count >= amount) { fired = true; doneState() } }
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
@@ -113,12 +115,13 @@ fun StepsTask(amount: Int, onDone: () -> Unit) {
     var granted by remember { mutableStateOf(hasPerm(ctx, Manifest.permission.ACTIVITY_RECOGNITION)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var steps by remember { mutableIntStateOf(0) }
+    var fired by remember { mutableStateOf(false) }
     val doneState by rememberUpdatedState(onDone)
     val sm = remember { ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val det = remember { sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) }
     DisposableEffect(granted) {
         val l = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) { steps++; if (steps >= amount) doneState() }
+            override fun onSensorChanged(e: SensorEvent) { if (fired) return; steps++; if (steps >= amount) { fired = true; doneState() } }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
         if (granted && det != null) sm.registerListener(l, det, SensorManager.SENSOR_DELAY_FASTEST)
@@ -141,6 +144,7 @@ fun QrTask(onDone: () -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     val codes = remember { Store.qrCodes(ctx).map { it.value }.toSet() }
     var msg by remember { mutableStateOf<String?>(null) }
+    var fired by remember { mutableStateOf(false) }
     val doneState by rememberUpdatedState(onDone)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         T("Scan kode QR yang sudah kamu pasang", 15)
@@ -150,7 +154,8 @@ fun QrTask(onDone: () -> Unit) {
             !granted -> PButton("Izinkan kamera", Modifier.fillMaxWidth()) { launcher.launch(Manifest.permission.CAMERA) }
             else -> {
                 QrScanner(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp))) { v ->
-                    if (v in codes) doneState() else msg = "Kode tidak dikenal"
+                    if (fired) return@QrScanner
+                    if (v in codes) { fired = true; doneState() } else msg = "Kode tidak dikenal"
                 }
                 msg?.let { T(it, 14, C.Rose) }
             }

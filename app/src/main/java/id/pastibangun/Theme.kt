@@ -55,9 +55,11 @@ fun PastiBangunTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun T(text: String, size: Int = 16, color: Color = C.Cream, bold: Boolean = false, pixel2: Boolean = false, modifier: Modifier = Modifier) =
+fun T(text: String, size: Int = 16, color: Color = C.Cream, bold: Boolean = false, pixel2: Boolean = false, modifier: Modifier = Modifier,
+      center: Boolean = false) =
     Text(text, modifier = modifier, color = color, fontSize = size.sp, fontFamily = if (pixel2) Pixel2 else Pixel,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
@@ -71,13 +73,13 @@ fun PButton(text: String, modifier: Modifier = Modifier, icon: String? = null, g
     val bg = if (ghost) Color.Transparent else C.Amber
     val fg = if (ghost) C.Cream else Color(0xFF2A1D05)
     Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(if (enabled) bg else bg.copy(alpha = .4f))
+        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(if (enabled) bg else bg.copy(alpha = .4f))
             .then(if (ghost) Modifier.border(2.dp, C.Line, RoundedCornerShape(14.dp)) else Modifier)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) { PixelIcon(icon, 16.dp, fg); Spacer(Modifier.width(8.dp)) }
-        T(text, 16, fg, bold = true)
+        T(text, 16, fg, bold = true, center = true)
     }
 }
 

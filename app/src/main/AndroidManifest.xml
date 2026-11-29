@@ -43,6 +43,7 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
             android:taskAffinity="id.pastibangun.ring" />
 
         <service
