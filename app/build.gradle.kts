@@ -30,6 +30,21 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+            // Tes tangkapan layar (Robolectric) berjalan offline bila ROBO_DIR menunjuk ke jar android-all.
+            all { t ->
+                System.getenv("ROBO_DIR")?.let { d ->
+                    t.systemProperty("robolectric.offline", "true")
+                    t.systemProperty("robolectric.dependency.dir", d)
+                }
+                System.getenv("SHOT_DIR")?.let { d -> t.systemProperty("shot.dir", d) }
+                t.jvmArgs("-Xmx2g")
+            }
+        }
+    }
 }
 
 dependencies {
@@ -47,4 +62,11 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
