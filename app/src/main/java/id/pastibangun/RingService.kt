@@ -247,7 +247,7 @@ class RingService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, "ring")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notif_alarm)
             .setContentTitle("Dering! Bangun sekarang")
             .setContentText("Selesaikan Tugas Bangun untuk mematikan alarm.")
             .setCategory(NotificationCompat.CATEGORY_ALARM)

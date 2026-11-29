@@ -90,7 +90,7 @@ class BatteryReminderReceiver : BroadcastReceiver() {
         if (charging || pct >= 30) return
         Scheduler.channel(c, "battery", "Pengingat baterai", NotificationManager.IMPORTANCE_DEFAULT)
         val n = NotificationCompat.Builder(c, "battery")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_notif_alarm)
             .setContentTitle("Baterai $pct%")
             .setContentText("Colok charger sekarang supaya Alarm besok pasti berbunyi.")
             .setAutoCancel(true).build()
