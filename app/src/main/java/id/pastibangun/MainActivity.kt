@@ -188,9 +188,9 @@ private fun AlarmCard(a: Alarm, onClick: () -> Unit, onSwitch: (Boolean) -> Unit
             PSwitch(a.enabled, enabled = !locked, onChange = onSwitch)
         }
         if (a.label.isNotBlank()) T(a.label, 14, C.Lav, modifier = Modifier.padding(top = 2.dp))
-        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (a.days.isEmpty()) Chip("Sekali", on = a.enabled)
-            else DayOfWeek.values().forEachIndexed { i, d -> Chip(DAY_LABEL[i].take(1), on = d in a.days) }
+            else DayOfWeek.values().forEachIndexed { i, d -> DayChip(DAY_LABEL[i], on = d in a.days) }
         }
         FlowRowCompat {
             a.tasks.forEach { Chip(taskLabel(it), on = true) }
@@ -242,9 +242,9 @@ private fun Editor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, onSave: 
             }
             Panel(Modifier.fillMaxWidth()) {
                 T("Hari (kosong = sekali jalan)", 14, C.Lav)
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     DayOfWeek.values().forEachIndexed { i, d ->
-                        Chip(DAY_LABEL[i], on = d in days) { days = if (d in days) days - d else days + d }
+                        DayChip(DAY_LABEL[i], on = d in days) { days = if (d in days) days - d else days + d }
                     }
                 }
             }

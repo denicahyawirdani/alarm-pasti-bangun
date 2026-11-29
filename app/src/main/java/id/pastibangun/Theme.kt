@@ -90,6 +90,17 @@ fun Chip(text: String, on: Boolean = false, modifier: Modifier = Modifier, onCli
     ) { T(text, 13, if (on) Color(0xFF2A1D05) else C.Cream) }
 }
 
+/** Kotak hari: tujuh kotak sama lebar dalam satu baris, teks tidak pernah membungkus. */
+@Composable
+fun RowScope.DayChip(text: String, on: Boolean, onClick: (() -> Unit)? = null) {
+    Box(
+        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (on) C.Amber else Color(0x478D829F))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = if (on) Color(0xFF2A1D05) else C.Cream, fontSize = 13.sp, fontFamily = Pixel, maxLines = 1, softWrap = false) }
+}
+
 @Composable
 fun PSwitch(on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Box(
