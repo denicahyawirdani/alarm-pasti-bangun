@@ -124,7 +124,9 @@ class ScreenshotTest {
     }
 
     @Test fun weatherRain() = homeWeather("w_rain", id.pastibangun.engine.WeatherType.RAIN, 3000)
-    @Test fun weatherStormBolt() = homeWeather("w_storm", id.pastibangun.engine.WeatherType.STORM, 60)
+    @Test fun weatherStormDark() = homeWeather("w_storm_dark", id.pastibangun.engine.WeatherType.STORM, 3000)
+    @Test fun weatherStormBolt() = homeWeather("w_storm_bolt", id.pastibangun.engine.WeatherType.STORM, 8600)
+    @Test fun weatherStormSecond() = homeWeather("w_storm_second", id.pastibangun.engine.WeatherType.STORM, 8920)
     @Test fun weatherSnow() = homeWeather("w_snow", id.pastibangun.engine.WeatherType.SNOW, 5000)
     @Test fun weatherWind() = homeWeather("w_wind", id.pastibangun.engine.WeatherType.WIND, 2500)
     @Test fun weatherCrickets() = homeWeather("w_crickets", id.pastibangun.engine.WeatherType.CRICKETS, 1000)
@@ -157,5 +159,16 @@ class ScreenshotTest {
             org.junit.Assert.assertTrue("loop mulus $t: wrap=$wrap avg=$avgD", wrap <= avgD * 8 + 50)
             System.getProperty("shot.dir")?.let { d -> f.copyTo(File(d, "weather_${t.name.lowercase()}.wav"), overwrite = true) }
         }
+    }
+
+    @Test fun musicScreenPreviewRain() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.setWeatherMode(ctx, id.pastibangun.engine.WeatherMode.PICK); Store.setWeatherType(ctx, id.pastibangun.engine.WeatherType.RAIN)
+        MusicController.playing.value = false; MusicController.weather.value = null
+        UiFlags.frozenT = 3000
+        rule.setContent { PastiBangunTheme { MusicScreen() } }
+        rule.waitForIdle()
+        shot("music_preview_rain")
+        UiFlags.frozenT = 0
     }
 }

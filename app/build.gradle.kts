@@ -13,8 +13,8 @@ android {
         applicationId = "id.pastibangun"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.2.1"
+        versionCode = 10
+        versionName = "0.3.0"
     }
     buildTypes {
         release {

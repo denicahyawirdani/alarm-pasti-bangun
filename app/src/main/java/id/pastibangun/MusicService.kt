@@ -37,6 +37,9 @@ object MusicController {
     val title = MutableStateFlow("")
     /** Sisa waktu timer; -1 = tanpa timer. */
     val remainingMs = MutableStateFlow(-1L)
+    /** Posisi putar loop cuaca (ms) dan waktu pengambilannya; dipakai adegan agar kilat tepat dengan guntur. -1 = belum ada. */
+    @Volatile var weatherPosMs = -1L
+    @Volatile var weatherPosStamp = 0L
     @Volatile var service: MusicService? = null
 
     /** Suara tidur tidak pernah boleh menyala saat Dering berlangsung. */
@@ -109,6 +112,7 @@ class MusicService : Service() {
             }
             val wv = SleepMusic.volumeAt(Store.weatherVolume(this@MusicService), elapsed, timerMs) * wGain
             runCatching { wPlayer?.setVolume(wv, wv) }
+            wPlayer?.let { mp -> runCatching { if (mp.isPlaying) { MusicController.weatherPosMs = mp.currentPosition.toLong(); MusicController.weatherPosStamp = SystemClock.elapsedRealtime() } } }
             MusicController.remainingMs.value = if (timerMs > 0) timerMs - elapsed else -1L
             handler.postDelayed(this, TICK_MS)
         }
@@ -191,6 +195,7 @@ class MusicService : Service() {
     // ---- cuaca (berulang tanpa henti) ----
     private fun startWeather(type: WeatherType) {
         wType = type
+        MusicController.weatherPosMs = -1L
         wRollMs = SystemClock.elapsedRealtime()
         MusicController.weather.value = type
         updateTitle(playlist.getOrNull(index)?.takeIf { musicOn }?.name ?: "")
@@ -223,6 +228,7 @@ class MusicService : Service() {
         MusicController.playing.value = false
         MusicController.musicActive.value = false
         MusicController.weather.value = null
+        MusicController.weatherPosMs = -1L
         MusicController.remainingMs.value = -1L
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

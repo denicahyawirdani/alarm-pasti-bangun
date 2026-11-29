@@ -90,7 +90,10 @@ fun MusicScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         T("Suara tidur", 22)
         T("Musik lofi dan suara cuaca, bisa berjalan bersama. Opsional: tidak menyala sendiri, dan berhenti otomatis begitu Alarm berbunyi.", 13, C.Lav)
-        Box(Modifier.clip(RoundedCornerShape(14.dp))) { PixelScene(SceneLayout.BANNER, ring = false) }
+        Box(Modifier.clip(RoundedCornerShape(14.dp))) {
+            // pilihan cuaca langsung terlihat sebagai pratinjau sebelum diputar
+            PixelScene(SceneLayout.BANNER, ring = false, weatherOverride = if (!playing && wMode == WeatherMode.PICK) wType else null)
+        }
 
         Panel(Modifier.fillMaxWidth()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -24,6 +24,9 @@ object WeatherSynth {
     private const val SR = 22050
     private const val SECS = 45
     private const val XFADE = SR * 3
+    const val LOOP_MS = SECS * 1000L
+    /** Waktu guntur di dalam loop badai (detik). Kilat di jendela dibuat tepat sebelum tiap guntur. */
+    val THUNDER_AT_S = intArrayOf(9, 23, 37)
 
     fun file(c: Context, t: WeatherType): File {
         val f = File(c.filesDir, "weather_v1_${t.name.lowercase()}.wav")
@@ -52,8 +55,8 @@ object WeatherSynth {
                     val amp = (0.05f + rnd.nextFloat() * 0.10f) * (if (heavy) 1.2f else 1f)
                     for (j in 0 until n) { val idx = i + j; if (idx < tot) buf[idx] += amp * sin(2 * PI * f * j / SR).toFloat() * exp(-j / (0.003 * SR)).toFloat() }
                 }
-                if (heavy) for (ev in 0 until 3) {
-                    val at = SR * (8 + ev * 14 + rnd.nextInt(5)); val dur = SR * 5; var y = 0f
+                if (heavy) for (ev in THUNDER_AT_S.indices) {
+                    val at = SR * THUNDER_AT_S[ev]; val dur = SR * 5; var y = 0f
                     for (j in 0 until dur) {
                         val idx = at + j; if (idx >= tot) break
                         y += 0.02f * (nz() - y)

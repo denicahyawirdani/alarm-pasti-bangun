@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import id.pastibangun.engine.WeatherType
+import android.os.SystemClock
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
@@ -178,26 +179,54 @@ private fun sceneRoom(p: Px, t: Long, ring: Boolean, music: Boolean, weather: We
 
 
 /** Animasi cuaca di dalam jendela. Semua gerak berulang dan terukur (bukan acak bebas), seperti loop lofi. */
+private var wpos = 0L
+
+/** Gambar kotak yang dipotong ke area jendela. */
+private fun clipR(p: Px, col: String, rx: Int, ry: Int, rw: Int, rh: Int, a: Float, x: Int, y: Int, w: Int, h: Int) {
+    val x0 = maxOf(rx, x); val y0 = maxOf(ry, y); val x1 = minOf(rx + rw, x + w); val y1 = minOf(ry + rh, y + h)
+    if (x1 > x0 && y1 > y0) p.r(col, x0, y0, x1 - x0, y1 - y0, a)
+}
+
+private fun cloud(p: Px, cx: Int, cy: Int, wd: Int, col: String, a: Float, x: Int, y: Int, w: Int, h: Int) {
+    clipR(p, col, cx, cy + 3, wd, 3, a, x, y, w, h); clipR(p, col, cx + wd / 6, cy + 1, wd * 2 / 3, 3, a, x, y, w, h); clipR(p, col, cx + wd / 3, cy, wd / 3, 2, a, x, y, w, h)
+}
+
+/** Kilat: terlihat tepat sebelum tiap guntur di audio, dengan kilatan kedua yang lebih kecil. */
+private fun lightning(p: Px, x: Int, y: Int, w: Int, h: Int) {
+    val offs = intArrayOf(0, 1, 1, 0, -1, -1, 0, 1, 2, 1, 0, -1)
+    for ((ev, ts) in WeatherSynth.THUNDER_AT_S.withIndex()) {
+        val d = wpos - (ts * 1000L - 450)
+        val bx0 = x + w * (25 + 20 * ev) / 100
+        when {
+            d in 0..140 -> { p.r("#ffffff", x, y, w, h, a = .55f)
+                for (k in 0 until minOf(12, h / 2)) { val bx = bx0 + offs[k % offs.size] * 2; clipR(p, "#fff6b0", bx - 1, y + k * 2, 3, 2, 1f, x, y, w, h); clipR(p, "#ffffff", bx, y + k * 2, 1, 2, 1f, x, y, w, h) }
+                if (h >= 20) for (k in 0 until 5) clipR(p, "#fff6b0", bx0 + 4 + k * 2, y + 10 + k, 2, 1, 1f, x, y, w, h) }
+            d in 141..260 -> p.r("#ffffff", x, y, w, h, a = .16f)
+            d in 330..440 -> { p.r("#ffffff", x, y, w, h, a = .36f)
+                for (k in 0 until minOf(8, h / 2)) clipR(p, "#fff6b0", bx0 + 3 + offs[(k + 3) % offs.size] * 2, y + k * 2, 2, 2, 1f, x, y, w, h) }
+            d in 441..900 -> p.r("#ffffff", x, y, w, h, a = .09f * (1f - (d - 441) / 460f))
+        }
+    }
+}
+
 private fun weatherOverlay(p: Px, x: Int, y: Int, w: Int, h: Int, type: WeatherType?, t: Long) {
     if (type == null) return
     when (type) {
         WeatherType.RAIN, WeatherType.STORM -> {
             val storm = type == WeatherType.STORM
-            p.r("#2a3040", x, y, w, h, a = if (storm) .38f else .26f)
-            val n = if (storm) 44 else 28; val speed = if (storm) 38 else 55
+            p.r(if (storm) "#161a2a" else "#2a3040", x, y, w, h, a = if (storm) .5f else .24f)
+            // awan bergeser pelan (loop)
+            val cc = if (storm) "#262b3d" else "#5c6a86"; val ca = if (storm) .9f else .6f
+            for (i in 0 until 3) cloud(p, x + ((t / 260 + i * 24) % (w + 36)).toInt() - 18, y + (if (storm) 0 else 1) + (i % 2), 22 + i * 4, cc, ca, x, y, w, h)
+            val n = if (storm) 46 else 28; val speed = if (storm) 34 else 55
             for (i in 0 until n) {
                 val yy = (((t / speed) + i * 13) % (h + 6)).toInt() - 3
-                val sx = x + (i * 37 + 11) % w - yy / 4
+                val sx = x + (i * 37 + 11) % w - yy / (if (storm) 3 else 4)
                 if (sx in x until x + w && yy in 0 until h) p.r("#a9c8ee", sx, y + yy, 1, 2, a = .85f)
             }
-            if (storm) {
-                val ph = t % 9000
-                if (ph < 140 || ph in 300..380) {
-                    p.r("#ffffff", x, y, w, h, a = .5f)
-                    if (ph < 140) { val bx0 = x + w * 6 / 10
-                        for (k in 0 until 14) { val bx = bx0 + (if ((k / 4) % 2 == 0) (k % 4) / 2 else -((k % 4) / 2)); if (y + k < y + h) p.r("#fff6b0", bx, y + k, 1, 2) } }
-                }
-            }
+            // percikan di ambang jendela
+            for (i in 0 until 6) if (((t / 110) + i) % 3 == 0L) p.r("#cfe2f7", x + ((i * 53 + (t / 110) * 7) % (w - 1)).toInt(), y + h - 1, 2, 1, a = .8f)
+            if (storm) lightning(p, x, y, w, h)
         }
         WeatherType.SNOW -> {
             p.r("#dfe8f5", x, y, w, h, a = .12f)
@@ -282,10 +311,11 @@ private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean, weather: 
 }
 
 @Composable
-fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier) {
+fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier, weatherOverride: WeatherType? = null) {
     var t by remember { mutableLongStateOf(UiFlags.frozenT) }
     val music by MusicController.musicActive.collectAsState()
-    val weather by MusicController.weather.collectAsState()
+    val live by MusicController.weather.collectAsState()
+    val weather = live ?: weatherOverride
     if (UiFlags.animate) LaunchedEffect(Unit) {
         var last = 0L
         while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now } }
@@ -293,6 +323,10 @@ fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier
     Canvas(modifier.fillMaxWidth().aspectRatio(layout.w / layout.h.toFloat())) {
         val s = size.width / layout.w
         val p = Px(this, s)
+        // posisi loop cuaca: dari pemutar bila ada (kilat tepat dengan guntur), kalau tidak dari jam animasi
+        wpos = if (!UiFlags.animate) UiFlags.frozenT
+            else if (MusicController.weatherPosMs >= 0) (MusicController.weatherPosMs + (SystemClock.elapsedRealtime() - MusicController.weatherPosStamp)) % WeatherSynth.LOOP_MS
+            else t % WeatherSynth.LOOP_MS
         when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring, music, weather); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring, music, weather) }
     }
 }
