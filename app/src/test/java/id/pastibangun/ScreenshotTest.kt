@@ -3,7 +3,7 @@ package id.pastibangun
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import id.pastibangun.engine.*
@@ -21,7 +21,7 @@ import java.io.FileOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
 class ScreenshotTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @org.junit.Before fun noAnimation() { UiFlags.animate = false }
     @org.junit.After fun restore() { UiFlags.animate = true }
@@ -34,9 +34,14 @@ class ScreenshotTest {
     )
 
     private fun shot(name: String) {
-        val bmp: Bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        // Gambar langsung view akar ke bitmap; captureToImage menunggu PixelCopy yang tidak berjalan di JVM.
+        val decor = rule.activity.window.decorView
+        val w = decor.width.coerceAtLeast(1); val h = decor.height.coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        decor.draw(android.graphics.Canvas(bmp))
         val dir = File(System.getProperty("shot.dir") ?: "build/shots").apply { mkdirs() }
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        println("SHOT $name ${w}x$h")
     }
 
     private fun render(name: String, ui: RingUi) {
