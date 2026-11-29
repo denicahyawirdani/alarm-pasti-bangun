@@ -119,7 +119,7 @@ private fun HomeScreen(alarms: List<Alarm>, permTick: Int, onEdit: (Alarm) -> Un
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40 } }
     var clock by remember { mutableStateOf(LocalTime.now()) }
     var confirmOff by remember { mutableStateOf<Alarm?>(null) }
-    LaunchedEffect(Unit) { while (true) { clock = LocalTime.now(); delay(1000) } }
+    if (UiFlags.animate) LaunchedEffect(Unit) { while (true) { clock = LocalTime.now(); delay(1000) } }
     val missing = remember(permTick) { missingPermissions(ctx) }
     val active = alarms.count { it.enabled }
     val next = remember(alarms, clock.minute) { Schedule.nextAmong(alarms, LocalDateTime.now()) }

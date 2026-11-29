@@ -58,7 +58,7 @@ fun RingScreen(onFinish: () -> Unit) {
     var msg by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var clock by remember { mutableStateOf(LocalTime.now()) }
-    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); clock = LocalTime.now(); delay(300) } }
+    if (UiFlags.animate) LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); clock = LocalTime.now(); delay(300) } }
     // Tunggu layanan menyiapkan sesi; kalau tidak ada Dering aktif, tutup.
     LaunchedEffect(ui) {
         val u = ui

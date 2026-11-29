@@ -23,6 +23,9 @@ import java.io.FileOutputStream
 class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
+    @org.junit.Before fun noAnimation() { UiFlags.animate = false }
+    @org.junit.After fun restore() { UiFlags.animate = true }
+
     private val alarm = Alarm(1, 6, 0, setOf(java.time.DayOfWeek.MONDAY), "Kerja", tasks = listOf(TaskSpec(TaskType.MATH, 3, 2)))
 
     private fun ui(task: TaskSpec?, state: RingState = RingState.RINGING, esc: Boolean = false, backup: Boolean = false) = RingUi(
@@ -37,10 +40,9 @@ class ScreenshotTest {
     }
 
     private fun render(name: String, ui: RingUi) {
-        rule.mainClock.autoAdvance = false
         RingController.ui.value = ui
         rule.setContent { PastiBangunTheme { RingScreen(onFinish = {}) } }
-        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
         shot(name)
     }
 
@@ -57,9 +59,8 @@ class ScreenshotTest {
             Alarm(2, 8, 30, setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY), "Akhir pekan", tasks = listOf(TaskSpec(TaskType.STEPS, 30))),
             Alarm(3, 13, 0, emptySet(), "Tidur siang", enabled = false, tasks = listOf(TaskSpec(TaskType.SHAKE, 40))),
         ))
-        rule.mainClock.autoAdvance = false
         rule.setContent { PastiBangunTheme { App() } }
-        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
         shot("home")
     }
 }

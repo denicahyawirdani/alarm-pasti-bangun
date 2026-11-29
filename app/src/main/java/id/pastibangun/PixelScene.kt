@@ -21,6 +21,9 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** Dimatikan hanya oleh tes tangkapan layar agar tampilan bisa dianggap diam. */
+object UiFlags { @Volatile var animate = true }
+
 enum class SceneLayout(val w: Int, val h: Int) { ROOM(96, 64), FULL(72, 156), BANNER(96, 30) }
 
 fun hourFloat(): Float { val t = LocalTime.now(); return t.hour + t.minute / 60f + t.second / 3600f }
@@ -188,7 +191,7 @@ private fun sceneBanner(p: Px, t: Long, ring: Boolean) {
 @Composable
 fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier) {
     var t by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    if (UiFlags.animate) LaunchedEffect(Unit) {
         var last = 0L
         while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now } }
     }
