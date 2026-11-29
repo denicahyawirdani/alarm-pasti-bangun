@@ -52,8 +52,10 @@ private fun sky(h: Float): Triple<Color, Color, Float> {
 
 /** Kanvas piksel logis; satu unit logis = [s] piksel layar. */
 private class Px(val d: DrawScope, val s: Float) {
-    fun r(col: Color, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) =
-        d.drawRect(col.copy(alpha = a), Offset(x * s, y * s), Size(w * s + 0.6f, h * s + 0.6f))
+    fun r(col: Color, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) {
+        val pad = if (a < 1f) 0f else 0.6f   // piksel transparan tidak boleh saling menimpa
+        d.drawRect(col.copy(alpha = a), Offset(x * s, y * s), Size(w * s + pad, h * s + pad))
+    }
     fun r(col: String, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) = r(hex(col), x, y, w, h, a)
     fun disc(col: String, cx: Int, cy: Int, rad: Int) {
         for (y in -rad..rad) for (x in -rad..rad) if (x * x + y * y <= rad * rad + rad * .6f) r(col, cx + x, cy + y)
@@ -164,7 +166,9 @@ private fun sceneRoom(p: Px, t: Long, ring: Boolean) {
     p.r("#6b4b3a", 47, 6, 2, 30); p.r("#6b4b3a", 22, 20, 52, 2)
     p.r("#b86a3c", 9, 44, 8, 8); p.r("#4cae6a", 10, 34, 2, 10); p.r("#4cae6a", 14, 36, 2, 8); p.r("#7ad28f", 8, 36, 3, 2); p.r("#7ad28f", 15, 34, 3, 2)
     p.r("#6b4b3a", 84, 36, 2, 16); p.r("#fbbf24", 80, 30, 10, 7); p.r("#fde68a", 81, 31, 8, 3)
-    if (!dayish) { for (y in -13..13) for (x in -13..13) if (x * x + y * y <= 169) p.r("#fbbf24", 85 + x, 34 + y, 1, 1, .035f) }
+    if (!dayish) for ((rad, al) in listOf(12 to .035f, 8 to .05f, 5 to .07f)) {
+        for (y in -rad..rad) for (x in -rad..rad) if (x * x + y * y <= rad * rad) p.r("#ffb347", 85 + x, 34 + y, 1, 1, al)
+    }
     p.r("#6b4b3a", 4, 52, 88, 3); p.r("#4b3326", 4, 55, 88, 9); p.r("#8a5a3c", 4, 52, 88, 1)
     cat(p, 32, 41, t, ring)
     if (ring) clock(p, 66, 43, 8, t, true)

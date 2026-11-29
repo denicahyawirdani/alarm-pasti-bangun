@@ -139,9 +139,13 @@ private fun HomeScreen(alarms: List<Alarm>, permTick: Int, onEdit: (Alarm) -> Un
             T(if (n == null) "$active aktif" else "$active aktif | ${untilText(n.second)}", 13, C.Lav)
         }
         if (missing.isNotEmpty()) {
-            Panel(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clickable { onSettings() }) {
-                T("Izin belum lengkap: ${missing.joinToString(", ")}", 13, C.Amber)
-                T("Ketuk untuk membuka Pengaturan. Tanpa izin ini Dering bisa gagal.", 12, C.Lav)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp))
+                    .background(C.Amber.copy(alpha = .16f)).clickable { onSettings() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PixelIcon("alarm", 14.dp, C.Amber); Spacer(Modifier.width(8.dp))
+                T("${missing.size} izin belum lengkap. Ketuk untuk memperbaiki.", 13, C.Amber, modifier = Modifier.weight(1f))
             }
         }
         LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(14.dp, 6.dp, 14.dp, 180.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

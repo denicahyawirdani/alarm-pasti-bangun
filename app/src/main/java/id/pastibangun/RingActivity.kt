@@ -67,7 +67,7 @@ fun RingScreen(onFinish: () -> Unit) {
     }
     val u = ui
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    Column(Modifier.fillMaxSize().background(C.Midnight).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(if (u?.escalated == true && u.state == RingState.RINGING) Color(0xFF331A24) else C.Midnight).statusBarsPadding().navigationBarsPadding().imePadding()) {
         if (u == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("Memuat...", 18) }; return@Column }
         val snoozed = u.state == RingState.SNOOZED
         val statusColor = if (snoozed) C.Lav else C.Rose
@@ -77,7 +77,7 @@ fun RingScreen(onFinish: () -> Unit) {
             T("%02d:%02d".format(clock.hour, clock.minute), if (imeOpen) 30 else 44, pixel2 = true)
             Spacer(Modifier.height(6.dp))
             Row(
-                Modifier.clip(RoundedCornerShape(99.dp)).background(statusColor.copy(alpha = .18f)).padding(horizontal = 12.dp, vertical = 5.dp),
+                Modifier.clip(RoundedCornerShape(99.dp)).background(statusColor.copy(alpha = if (u.escalated && !snoozed) .38f else .18f)).padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PixelIcon("alarm", 16.dp, statusColor); Spacer(Modifier.width(8.dp))
