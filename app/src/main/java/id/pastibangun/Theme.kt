@@ -56,10 +56,11 @@ fun PastiBangunTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun T(text: String, size: Int = 16, color: Color = C.Cream, bold: Boolean = false, pixel2: Boolean = false, modifier: Modifier = Modifier,
-      center: Boolean = false) =
+      center: Boolean = false, singleLine: Boolean = false) =
     Text(text, modifier = modifier, color = color, fontSize = size.sp, fontFamily = if (pixel2) Pixel2 else Pixel,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-        textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
+        textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null,
+        maxLines = if (singleLine) 1 else Int.MAX_VALUE, softWrap = !singleLine)
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =

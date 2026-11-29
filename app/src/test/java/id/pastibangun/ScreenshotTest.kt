@@ -60,7 +60,7 @@ class ScreenshotTest {
     @Test fun home() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         Store.saveAlarms(ctx, listOf(
-            alarm,
+            alarm.copy(days = java.time.DayOfWeek.values().take(5).toSet(), tasks = listOf(TaskSpec(TaskType.QR, 1), TaskSpec(TaskType.MATH, 3, 2), TaskSpec(TaskType.STEPS, 30))),
             Alarm(2, 8, 30, setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY), "Akhir pekan", tasks = listOf(TaskSpec(TaskType.STEPS, 30))),
             Alarm(3, 13, 0, emptySet(), "Tidur siang", enabled = false, tasks = listOf(TaskSpec(TaskType.SHAKE, 40))),
         ))

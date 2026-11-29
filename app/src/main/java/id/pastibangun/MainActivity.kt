@@ -182,24 +182,68 @@ private fun untilText(at: LocalDateTime): String {
     return "dalam ${h} j ${m} m"
 }
 
+private fun taskColor(t: TaskType) = when (t) {
+    TaskType.MATH -> C.Amber; TaskType.QR -> C.Mint; TaskType.SHAKE -> C.Rose; TaskType.STEPS -> Color(0xFFA78BFA)
+}
+private fun taskIconName(t: TaskType) = when (t) { TaskType.MATH -> "math"; TaskType.QR -> "qr"; TaskType.SHAKE -> "shake"; TaskType.STEPS -> "steps" }
+private fun tileName(t: TaskType) = when (t) { TaskType.MATH -> "Matematika"; TaskType.QR -> "QR"; TaskType.SHAKE -> "Goyang"; TaskType.STEPS -> "Jalan" }
+private fun tileDetail(s: TaskSpec) = when (s.type) {
+    TaskType.MATH -> "${s.amount} soal"; TaskType.QR -> "scan"; TaskType.SHAKE -> "${s.amount}x"; TaskType.STEPS -> "${s.amount} langkah"
+}
+
+/** Ubin metode: ikon berwarna sesuai jenis, nama satu baris, detail satu baris; semua ubin berukuran sama. */
+@Composable
+private fun MethodTile(s: TaskSpec) {
+    Column(
+        Modifier.width(100.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)).padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        PixelIcon(taskIconName(s.type), 24.dp, taskColor(s.type))
+        T(tileName(s.type), 12, modifier = Modifier.fillMaxWidth(), center = true, singleLine = true)
+        T(tileDetail(s), 11, C.Lav, modifier = Modifier.fillMaxWidth(), center = true, singleLine = true)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlarmCard(a: Alarm, onClick: () -> Unit, onSwitch: (Boolean) -> Unit) {
     val locked = RingController.isRingingAlarm(a.id)
     Panel(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        // Kepala: jam, label, saklar
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("%02d:%02d".format(a.hour, a.minute), 24, if (a.enabled) C.Cream else C.Lav, pixel2 = true, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                T("%02d:%02d".format(a.hour, a.minute), 24, if (a.enabled) C.Cream else C.Lav, pixel2 = true)
+                if (a.label.isNotBlank()) T(a.label, 14, C.Lav, modifier = Modifier.padding(top = 6.dp))
+            }
             if (locked) PixelIcon("lock", 18.dp, C.Lav, Modifier.padding(end = 8.dp))
             PSwitch(a.enabled, enabled = !locked, onChange = onSwitch)
         }
-        if (a.label.isNotBlank()) T(a.label, 14, C.Lav, modifier = Modifier.padding(top = 2.dp))
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (a.days.isEmpty()) Chip("Sekali", on = a.enabled)
-            else DayOfWeek.values().forEachIndexed { i, d -> DayChip(DAY_LABEL[i], on = d in a.days) }
+        // Hari: teks bergaris bawah (bukan kotak), supaya tidak terbaca sebagai metode
+        if (a.days.isEmpty()) T("Sekali jalan", 13, C.Lav, modifier = Modifier.padding(top = 14.dp))
+        else Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            DayOfWeek.values().forEachIndexed { i, d ->
+                val on = d in a.days
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    T(DAY_LABEL[i], 13, if (on) C.Amber else C.Lav)
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(if (on) C.Amber else Color(0x408D829F)))
+                }
+            }
         }
-        FlowRowCompat {
-            a.tasks.forEach { Chip(taskLabel(it), on = true) }
-            Chip(when (a.taskMode) { TaskMode.RANDOM_ONE -> "Acak 1"; TaskMode.FIXED_ONE -> "Tetap"; TaskMode.ALL_IN_ORDER -> "Semua" })
-            Chip("Jeda ${a.snooze.durationMinutes}m x${a.snooze.maxCount}")
+        // Metode: ubin ikon
+        FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            a.tasks.forEach { MethodTile(it) }
+        }
+        // Kaki: aturan Jeda dan mode
+        val modeText = if (a.tasks.size <= 1) "" else when (a.taskMode) {
+            TaskMode.RANDOM_ONE -> "Acak 1 dari ${a.tasks.size}"; TaskMode.FIXED_ONE -> "Tetap"; TaskMode.ALL_IN_ORDER -> "Semua berurutan"
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PixelIcon("snooze", 12.dp, C.Lav); Spacer(Modifier.width(7.dp))
+                T("Jeda ${a.snooze.durationMinutes} mnt x${a.snooze.maxCount}${if (a.snooze.requiresEffort) " | effort" else ""}", 13, C.Lav)
+            }
+            if (modeText.isNotEmpty()) T(modeText, 13, C.Lav)
         }
     }
 }
