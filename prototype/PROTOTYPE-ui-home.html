@@ -65,9 +65,10 @@ input.ans{width:100%;background:#120f1d;border:2px solid var(--line);color:var(-
 
 <script>
 /* ===== PROTOTYPE — semua data palsu, tanpa persistensi ===== */
-const VARIANTS = {A:'Kamar (referensi)', B:'Meja jam (layar penuh)', C:'Daftar alarm'};
+const VARIANTS = {A:'Kamar (referensi)', B:'Meja jam (layar penuh)', C:'Daftar alarm', D:'Kamar + daftar (gabungan)'};
 const q = new URLSearchParams(location.search);
-let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'A';
+let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'D';
+let collapsed=false;
 let mode = q.get('mode')==='ring' ? 'ring':'home';
 let simHour = -1;
 let alarmOn = true;
@@ -280,7 +281,25 @@ function viewC(){
     <div style="padding:10px 16px 8px;display:flex;gap:10px"><button class="btn ghost" style="flex:1">${icon('flask',18)} Uji Dering</button><button class="btn" style="flex:1">${icon('plus',16)} Alarm</button></div>
     ${tabbar()}</div>`;
 }
-const VIEW={A:viewA,B:viewB,C:viewC};
+
+function viewD(){
+  return `<div class="col" style="height:100%;background:var(--midnight)">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px 6px"><span style="color:var(--lav)">${icon('gear',20)}</span>
+      <span class="px" style="font-size:26px">${clockText()}</span><span style="color:var(--amber);font-size:15px">${phaseName(hourF())}</span></div>
+    <div style="margin:0 12px;border-radius:14px;overflow:hidden;border:2px solid var(--line);flex:none"><canvas id="cv" width="96" height="${collapsed?30:64}"></canvas></div>
+    <div style="padding:10px 16px 4px;display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:19px">Alarm saya</span><span class="sub">${ALARMS.filter(a=>a.on).length} aktif | ${nextAlarmText()}</span></div>
+    <div id="lst" class="col" style="gap:10px;padding:6px 14px 150px;overflow:auto;flex:1;min-height:0">
+      ${ALARMS.map((a,i)=>`<div class="panel" style="padding:12px 14px;opacity:${(i===0?alarmOn:a.on)?1:.55};flex:none">
+        <div style="display:flex;align-items:center;gap:10px"><span class="px" style="font-size:22px;flex:1">${a.t}</span>${i===0?swHtml():`<button class="sw ${a.on?'on':''}"></button>`}</div>
+        <div class="sub" style="margin:2px 0 8px">${a.label}</div>
+        <div class="dots" style="margin-bottom:8px">${DAYS.map((d,k)=>`<i class="${a.days[k]?'on':''}">${d[0]}</i>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${a.tasks.map(x=>`<span class="chip on">${x}</span>`).join('')}<span class="chip">${a.mode}</span><span class="chip">Jeda 5m x3</span></div></div>`).join('')}
+    </div>
+    <div style="padding:8px 14px 6px;display:flex;gap:10px"><button class="btn ghost" style="flex:1" id="tryRing">${icon('flask',18)} Uji Dering</button><button class="btn" style="flex:1">${icon('plus',16)} Alarm</button></div>
+    ${tabbar()}</div>`;
+}
+const VIEW={A:viewA,B:viewB,C:viewC,D:viewD};
+
 
 /* ---------- layar Dering ---------- */
 function viewRing(){
@@ -311,9 +330,14 @@ function viewRing(){
 const phone=document.getElementById('phone');
 let cv,ctx,layout;
 function render(){
+  const _l=document.getElementById('lst'),_st=_l?_l.scrollTop:0;
   phone.innerHTML = mode==='ring'?viewRing():VIEW[variant]();
   cv=document.getElementById('cv');ctx=cv&&cv.getContext('2d');ctx&&(ctx.imageSmoothingEnabled=false);
-  layout = mode==='ring'?'full':({A:'room',B:'full',C:'banner'})[variant];
+  layout = mode==='ring'?'full':({A:'room',B:'full',C:'banner',D:collapsed?'banner':'room'})[variant];
+  const lst=document.getElementById('lst');
+  if(lst){lst.scrollTop=_st;lst.onscroll=()=>{const want=lst.scrollTop>24?true:(lst.scrollTop<4?false:collapsed);
+    if(want!==collapsed){collapsed=want;cv.height=collapsed?30:64;layout=collapsed?'banner':'room';ctx=cv.getContext('2d');ctx.imageSmoothingEnabled=false}}}
+  const tr=document.getElementById('tryRing'); if(tr)tr.onclick=()=>{mode='ring';render()};
   const sw=document.getElementById('sw');
   if(sw){ if(mode==='ring')sw.classList.add('locked'); sw.onclick=()=>{alarmOn=!alarmOn;render()} }
   const $=id=>document.getElementById(id);
@@ -330,6 +354,7 @@ function frame(t){
     ({room:sceneRoom,full:sceneFull,banner:sceneBanner})[layout](ctx,W,Hh,t,ring);}
   requestAnimationFrame(frame);
 }
+frame.last=clockText();
 setInterval(()=>{ if(!document.querySelector('input.ans:focus')) { const s=clockText(); if(s!==frame.last){frame.last=s;render()} } },1000);
 function setVariant(v){variant=v;const u=new URL(location);u.searchParams.set('variant',v);history.replaceState(null,'',u);render()}
 const keys=Object.keys(VARIANTS);
