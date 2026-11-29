@@ -1,0 +1,232 @@
+package id.pastibangun
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.time.LocalTime
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+enum class SceneLayout(val w: Int, val h: Int) { ROOM(96, 64), FULL(72, 156), BANNER(96, 30) }
+
+fun hourFloat(): Float { val t = LocalTime.now(); return t.hour + t.minute / 60f + t.second / 3600f }
+fun phaseName(h: Float) = when { h < 5 || h >= 19 -> "Malam"; h < 7 -> "Subuh"; h < 11 -> "Pagi"; h < 15 -> "Siang"; h < 18 -> "Sore"; else -> "Petang" }
+
+private fun hex(s: String): Color = Color(android.graphics.Color.parseColor(s))
+private fun mix(a: Color, b: Color, t: Float) = Color(
+    a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f
+)
+
+private data class Key(val h: Float, val top: Color, val bot: Color, val stars: Float)
+private val SKY = listOf(
+    Key(0f, hex("#14112a"), hex("#2d2450"), 1f), Key(4.5f, hex("#1e1b3a"), hex("#3b2f5b"), 1f),
+    Key(6f, hex("#6b5b95"), hex("#f0a58a"), .3f), Key(8f, hex("#6fb7ee"), hex("#f3d9b0"), 0f),
+    Key(11f, hex("#4aa3ee"), hex("#bfe6fb"), 0f), Key(15f, hex("#5aa8ea"), hex("#dff0fa"), 0f),
+    Key(17f, hex("#e58a52"), hex("#f9c76e"), 0f), Key(18.7f, hex("#6a4a96"), hex("#e0764a"), .3f),
+    Key(20f, hex("#2a2250"), hex("#4a3470"), .9f), Key(24f, hex("#14112a"), hex("#2d2450"), 1f),
+)
+private fun sky(h: Float): Triple<Color, Color, Float> {
+    for (i in 0 until SKY.size - 1) {
+        val a = SKY[i]; val b = SKY[i + 1]
+        if (h >= a.h && h <= b.h) { val t = (h - a.h) / (b.h - a.h); return Triple(mix(a.top, b.top, t), mix(a.bot, b.bot, t), a.stars + (b.stars - a.stars) * t) }
+    }
+    return Triple(SKY[0].top, SKY[0].bot, 1f)
+}
+
+/** Kanvas piksel logis; satu unit logis = [s] piksel layar. */
+private class Px(val d: DrawScope, val s: Float) {
+    fun r(col: Color, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) =
+        d.drawRect(col.copy(alpha = a), Offset(x * s, y * s), Size(w * s + 0.6f, h * s + 0.6f))
+    fun r(col: String, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) = r(hex(col), x, y, w, h, a)
+    fun disc(col: String, cx: Int, cy: Int, rad: Int) {
+        for (y in -rad..rad) for (x in -rad..rad) if (x * x + y * y <= rad * rad + rad * .6f) r(col, cx + x, cy + y)
+    }
+    fun line(col: String, x0i: Float, y0i: Float, x1i: Float, y1i: Float) {
+        var x0 = x0i.roundToInt(); var y0 = y0i.roundToInt(); val x1 = x1i.roundToInt(); val y1 = y1i.roundToInt()
+        val dx = abs(x1 - x0); val dy = -abs(y1 - y0); val sx = if (x0 < x1) 1 else -1; val sy = if (y0 < y1) 1 else -1
+        var e = dx + dy
+        while (true) {
+            r(col, x0, y0); if (x0 == x1 && y0 == y1) break
+            val e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx }; if (e2 <= dx) { e += dx; y0 += sy }
+        }
+    }
+}
+
+private fun skyBlock(p: Px, x: Int, y: Int, w: Int, h: Int, H: Float, t: Long) {
+    val (top, bot, stars) = sky(H)
+    for (i in 0 until h) p.r(mix(top, bot, i / (h - 1f).coerceAtLeast(1f)), x, y + i, w, 1)
+    if (stars > .05f) for (i in 0 until 14) {
+        val sx = x + (i * 37) % w; val sy = y + (i * 53) % maxOf(2, h - 6)
+        val tw = if ((t / 700 + i) % 4 == 0L) .4f else 1f
+        p.r(hex("#fff6d8"), sx, sy, 1, 1, stars * tw)
+    }
+    val day = H >= 6 && H < 18
+    val pr = if (day) (H - 6) / 12f else ((H + 6) % 24) / 12f
+    val cx = (x + 4 + (w - 8) * pr).roundToInt(); val cy = (y + h - 3 - sin(pr * PI) * (h - 10)).roundToInt()
+    if (day) { p.disc("#fff1a8", cx, cy, 3); p.disc("#ffd84a", cx, cy, 2) }
+    else { p.disc("#f8ecc0", cx, cy, 3); p.r(top, cx + 2, cy - 1, 2, 2) }
+    if (day) { val o = ((t / 900) % w).toInt()
+        for ((bx, by) in listOf(8 to 3, (w * .6f).toInt() to 6)) {
+            val px = x + ((bx + o) % (w + 8)) - 4
+            p.r("#ffffff", px, y + by, 7, 2, .85f); p.r("#ffffff", px + 2, y + by - 1, 4, 1, .85f)
+        } }
+}
+
+private fun skyline(p: Px, x: Int, y: Int, w: Int, H: Float, t: Long) {
+    val night = H < 6 || H >= 18.7f
+    val col = if (night) "#241c42" else if (H >= 17) "#6b4a7a" else "#7a8fb8"
+    val hs = listOf(6, 10, 7, 13, 8, 11, 5, 9, 12, 7, 10, 6, 8, 11)
+    var cx = x
+    hs.forEachIndexed { i, bh ->
+        if (cx >= x + w) return@forEachIndexed
+        val bw = 5 + (i % 3)
+        p.r(col, cx, y - bh, bw, bh)
+        if (night) { var wy = y - bh + 2
+            while (wy < y - 1) { var wx = cx + 1
+                while (wx < cx + bw - 1) { if ((wx * 7 + wy * 3 + (t / 4000).toInt()) % 5 > 1) p.r("#fbbf24", wx, wy); wx += 2 }
+                wy += 3 } }
+        cx += bw
+    }
+}
+
+private fun cat(p: Px, x: Int, y: Int, t: Long, ring: Boolean) {
+    val h = hourFloat(); val awake = !ring && h >= 6 && h < 18
+    val CR = "#F1DFC0"; val PE = "#D99A6C"; val DK = "#5a3d4a"; val PK = "#e58a8a"; val OUT = "#2b2140"
+    val inhale = if (ring || awake) 0 else ((t / 700) % 2).toInt()
+    val tail = ((t / (if (ring) 160 else if (awake) 420 else 650)) % 2).toInt()
+    val ear = if (!ring && (t / (if (awake) 1800 else 4200)) % 6 == 5L) 1 else 0
+    val blink = !ring && (t / (if (awake) 2400 else 3000)) % 5 == 4L
+    val bh = 6 + inhale; val by = y + 10 - bh
+    p.r(OUT, x + 5, by - 1, 15, bh + 2); p.r(CR, x + 6, by, 13, bh); p.r(PE, x + 11, by, 6, 2); p.r(PE, x + 8, by + 3, 3, 2); p.r(CR, x + 8, y + 10, 12, 1)
+    val hy = y + (if (ring || awake) 0 else 1)
+    p.r(OUT, x - 1, hy + 1, 10, 9); p.r(CR, x, hy + 2, 8, 7)
+    p.r(OUT, x - 1, hy - ear, 3, 3); p.r(PE, x, hy + 1 - ear, 2, 2)
+    p.r(OUT, x + 6, hy, 3, 3); p.r(PE, x + 6, hy + 1, 2, 2)
+    p.r(PE, x + 3, hy + 2, 2, 2)
+    if (ring || awake) { p.r(OUT, x + 1, hy + 4, 2, 3); p.r("#ffffff", x + 1, hy + 4); p.r(OUT, x + 5, hy + 4, 2, 3); p.r("#ffffff", x + 5, hy + 4) }
+    else if (blink) { p.r("#9a7a5a", x + 1, hy + 5, 2, 1); p.r("#9a7a5a", x + 5, hy + 5, 2, 1) }
+    else { p.r(DK, x + 1, hy + 5, 2, 1); p.r(DK, x + 5, hy + 5, 2, 1) }
+    p.r(PK, x + 3, hy + 6, 2, 1)
+    if (tail == 1) { p.r(OUT, x + 19, by, 3, 2); p.r(CR, x + 19, by + 1, 3, 1); p.r(OUT, x + 21, by - 3, 2, 4); p.r(PE, x + 22, by - 3, 1, 3) }
+    else { p.r(OUT, x + 19, by + 3, 4, 2); p.r(CR, x + 19, by + 3, 3, 1); p.r(PE, x + 22, by + 3, 1, 1); p.r(OUT, x + 22, by + 1, 2, 3); p.r(PE, x + 23, by + 1, 1, 2) }
+    if (ring) { if ((t / 250) % 2 == 0L) { p.r("#fbbf24", x + 3, y - 4, 1, 3); p.r("#fbbf24", x + 3, y, 1, 1) } }
+    else if (!awake) { val ph = ((t / 600) % 6).toInt()
+        for (k in 0 until 3) { val s = (ph + k * 2) % 6
+            if (s < 4) { val a = 1f - s * .22f; val zx = x + 8 + k * 3 + s; val zy = y - s * 2 - 1 - k
+                p.r("#cfc3ff", zx, zy, 3, 1, a); p.r("#cfc3ff", zx + 1, zy + 1, 1, 1, a); p.r("#cfc3ff", zx, zy + 2, 3, 1, a) } } }
+}
+
+private fun clock(p: Px, cx0: Int, cy: Int, r: Int, t: Long, ring: Boolean) {
+    val cx = cx0 + if (ring) (if ((t / 90) % 2 == 0L) 1 else -1) else 0
+    val ORG = "#f08a1c"; val DORG = "#b85a0c"; val CR = "#fbeed2"
+    val bx = (r * .75f).roundToInt(); val by = (r * .85f).roundToInt(); val br = (r * .35f).roundToInt()
+    p.disc(DORG, cx - bx, cy - by, br + 1); p.disc(ORG, cx - bx, cy - by, br)
+    p.disc(DORG, cx + bx, cy - by, br + 1); p.disc(ORG, cx + bx, cy - by, br)
+    p.r("#6b3a1c", cx - (r * .7f).roundToInt(), cy + r - 1, 3, 3); p.r("#6b3a1c", cx + (r * .7f).roundToInt() - 2, cy + r - 1, 3, 3)
+    p.r(DORG, cx - 1, cy - r - 3, 3, 2)
+    p.disc("#8a3f0a", cx, cy, r + 1); p.disc(ORG, cx, cy, r); p.disc(CR, cx, cy, r - 2)
+    for (i in 0 until 12) { val a = i / 12f * 2 * PI; val rr = r - 3
+        p.r(if (i % 3 == 0) "#3b2f5b" else "#9b8a74", cx + (sin(a) * rr).roundToInt(), cy - (cos(a) * rr).roundToInt()) }
+    val H = hourFloat(); val m = (H % 1) * 60
+    val ha = (H % 12) / 12 * 2 * PI; val ma = m / 60 * 2 * PI
+    p.line("#3b2f5b", cx.toFloat(), cy.toFloat(), cx + (sin(ha) * r * .5).toFloat(), cy - (cos(ha) * r * .5).toFloat())
+    p.line("#3b2f5b", cx.toFloat(), cy.toFloat(), cx + (sin(ma) * r * .75).toFloat(), cy - (cos(ma) * r * .75).toFloat())
+    p.r("#f87171", cx, cy)
+    if (ring && (t / 180) % 2 == 0L) for (s in intArrayOf(-1, 1)) for (k in 0 until 2) {
+        p.line("#fff6d8", (cx + s * (r + 3 + k * 3)).toFloat(), (cy - 3).toFloat(), (cx + s * (r + 4 + k * 3)).toFloat(), cy.toFloat())
+        p.line("#fff6d8", (cx + s * (r + 4 + k * 3)).toFloat(), cy.toFloat(), (cx + s * (r + 3 + k * 3)).toFloat(), (cy + 3).toFloat())
+    }
+}
+
+private fun windowFrame(p: Px, x: Int, y: Int, w: Int, h: Int) { p.r("#2b2140", x - 2, y - 2, w + 4, h + 4); p.r("#6b4b3a", x - 1, y - 1, w + 2, h + 2) }
+
+private fun sceneRoom(p: Px, t: Long, ring: Boolean) {
+    val H = hourFloat(); val dayish = H >= 6 && H < 18.7f
+    p.r(if (dayish) "#6a5a8a" else "#2a2142", 0, 0, 96, 64)
+    windowFrame(p, 22, 6, 52, 30); skyBlock(p, 22, 6, 52, 30, H, t); skyline(p, 22, 36, 52, H, t)
+    p.r("#6b4b3a", 47, 6, 2, 30); p.r("#6b4b3a", 22, 20, 52, 2)
+    p.r("#b86a3c", 9, 44, 8, 8); p.r("#4cae6a", 10, 34, 2, 10); p.r("#4cae6a", 14, 36, 2, 8); p.r("#7ad28f", 8, 36, 3, 2); p.r("#7ad28f", 15, 34, 3, 2)
+    p.r("#6b4b3a", 84, 36, 2, 16); p.r("#fbbf24", 80, 30, 10, 7); p.r("#fde68a", 81, 31, 8, 3)
+    if (!dayish) { for (y in -13..13) for (x in -13..13) if (x * x + y * y <= 169) p.r("#fbbf24", 85 + x, 34 + y, 1, 1, .035f) }
+    p.r("#6b4b3a", 4, 52, 88, 3); p.r("#4b3326", 4, 55, 88, 9); p.r("#8a5a3c", 4, 52, 88, 1)
+    cat(p, 32, 41, t, ring)
+    if (ring) clock(p, 66, 43, 8, t, true)
+}
+
+private fun sceneFull(p: Px, t: Long, ring: Boolean) {
+    val H = hourFloat(); val dayish = H >= 6 && H < 18.7f; val W = 72
+    p.r(if (dayish) "#6a5a8a" else "#251d3e", 0, 0, W, 156)
+    skyBlock(p, 0, 0, W, 64, H, t); skyline(p, 0, 64, W, H, t)
+    p.r("#6b4b3a", 0, 64, W, 3); p.r(if (dayish) "#5a4b7a" else "#1f1836", 0, 67, W, 89)
+    p.r("#6b4b3a", 0, 0, 3, 64); p.r("#6b4b3a", W - 3, 0, 3, 64)
+    p.r("#8a5a3c", 0, 112, W, 2); p.r("#4b3326", 0, 114, W, 42)
+    clock(p, 22, 98, 11, t, ring); cat(p, 38, 102, t, ring)
+    p.r("#b86a3c", 5, 128, 8, 7); p.r("#4cae6a", 6, 119, 2, 9); p.r("#4cae6a", 10, 121, 2, 7)
+}
+
+private fun sceneBanner(p: Px, t: Long, ring: Boolean) {
+    val H = hourFloat(); val h = 30
+    skyBlock(p, 0, 0, 96, h, H, t); skyline(p, 0, h, 96, H, t)
+    p.r("#6b4b3a", 0, h - 6, 96, 6); p.r("#8a5a3c", 0, h - 6, 96, 1)
+    cat(p, 60, h - 16, t, ring); clock(p, 18, h - 15, 7, t, ring)
+}
+
+@Composable
+fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier) {
+    var t by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now } }
+    }
+    Canvas(modifier.fillMaxWidth().aspectRatio(layout.w / layout.h.toFloat())) {
+        val s = size.width / layout.w
+        val p = Px(this, s)
+        when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring) }
+    }
+}
+
+// ---------- Ikon piksel ----------
+private val ICONS = mapOf(
+    "gear" to listOf("....###....", ".#..###..#.", ".####.####.", "..##...##..", "###.....###", "###.....###", "###.....###", "..##...##..", ".####.####.", ".#..###..#.", "....###...."),
+    "check" to listOf("........#.", ".......##.", "#.....##..", "##...##...", ".##.##....", "..###.....", "...#......"),
+    "home" to listOf("....#....", "...###...", "..#####..", ".#######.", "#########", ".##...##.", ".##.#.##.", ".##.#.##.", ".#######."),
+    "bars" to listOf("......###", "......###", "...#..###", "...#..###", "#..#..###", "#..#..###", "#..#..###", "#########"),
+    "alarm" to listOf(".##...##.", "##.###.##", "..#...#..", ".#..#..#.", "#...#...#", "#...##..#", ".#.....#.", "..#####..", ".#.....#."),
+    "plus" to listOf("...##...", "...##...", "...##...", "########", "########", "...##...", "...##...", "...##..."),
+    "lock" to listOf("..####..", ".##..##.", ".#....#.", ".#....#.", "########", "########", "###..###", "###..###", "########"),
+    "flask" to listOf("..####..", "...##...", "...##...", "..####..", ".######.", "########", "########", ".######."),
+    "left" to listOf("...#", "..#.", ".#..", "#...", ".#..", "..#.", "...#"),
+    "right" to listOf("#...", ".#..", "..#.", "...#", "..#.", ".#..", "#..."),
+    "trash" to listOf("..###..", "#######", ".#.#.#.", ".#.#.#.", ".#.#.#.", ".#.#.#.", ".#####."),
+    "qr" to listOf("###.###", "#.#.#.#", "###.###", "...#...", "###.#.#", "#.#..##", "###.#.#"),
+    "up" to listOf("...#...", "..###..", ".#####.", "#######"),
+    "down" to listOf("#######", ".#####.", "..###..", "...#..."),
+)
+
+@Composable
+fun PixelIcon(name: String, size: Dp = 18.dp, tint: Color = Color.White, modifier: Modifier = Modifier) {
+    val g = ICONS[name] ?: return
+    val gw = g[0].length; val gh = g.size
+    Canvas(modifier.then(Modifier.androidxSize(size, size * gw / gh))) {
+        val s = this.size.height / gh
+        g.forEachIndexed { y, row -> row.forEachIndexed { x, ch ->
+            if (ch == '#') drawRect(tint, Offset(x * s, y * s), Size(s + .6f, s + .6f)) } }
+    }
+}
+
+private fun Modifier.androidxSize(h: Dp, w: Dp): Modifier = this.then(Modifier.width(w).height(h))
+
