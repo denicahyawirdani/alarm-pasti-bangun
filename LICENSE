@@ -1,0 +1,51 @@
+Pasti Bangun License (MIT with attribution requirement)
+
+Copyright (c) 2026 denicahyawirdani (https://github.com/denicahyawirdani)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+1. COPYRIGHT NOTICE. The above copyright notice and this permission notice
+   shall be included in all copies or substantial portions of the Software.
+
+2. ATTRIBUTION. Any application, software, or other work that is built from,
+   derived from, or makes use of the Software or any substantial portion of
+   its source code (a "Derived Work"), in source or binary form, MUST credit
+   the original author by including the following text, with a working link,
+   in a place that is visible to the Derived Work's users or readers:
+
+       Based on Pasti Bangun by denicahyawirdani
+       https://github.com/denicahyawirdani/alarm-pasti-bangun
+
+   For an application, this credit MUST appear in the application's "About"
+   (or equivalent) screen and in its README or store listing. For reuse of
+   source code only, it MUST appear in the README of the project that reuses
+   the code. The credit MUST NOT be removed, hidden, or altered to suggest a
+   different origin.
+
+3. THIRD-PARTY COMPONENTS. Fonts, libraries and other third-party components
+   used by the Software are NOT covered by this license and keep their own
+   licenses. See THIRD_PARTY_NOTICES.md.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------
+Ringkasan dalam Bahasa Indonesia (versi bahasa Inggris di atas yang berlaku):
+
+Kamu boleh memakai, menyalin, mengubah, dan membagikan kode ini, termasuk
+untuk membuat aplikasi sendiri, dengan dua syarat:
+1. Sertakan pemberitahuan hak cipta dan lisensi ini di setiap salinan.
+2. Cantumkan kredit "Based on Pasti Bangun by denicahyawirdani" beserta tautan
+   GitHub di atas, di tempat yang terlihat oleh pengguna: layar "Tentang"
+   aplikasimu dan README atau halaman toko aplikasimu. Kredit tidak boleh
+   dihapus atau disembunyikan.
