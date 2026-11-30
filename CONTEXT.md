@@ -40,3 +40,10 @@ Dering yang makin intens (getar terus, senter berkedip, volume penuh) ketika Bat
 
 **Mati**:
 Keadaan Alarm setelah Tugas Bangun selesai. Tidak ada jalan lain menuju Mati selama Dering berlangsung.
+
+**Kartu QR**:
+Kartu bergaya Pasti Bangun yang memuat satu Kode QR dan nama tempat, dibuat aplikasi untuk dicetak dan ditempel di tempat jauh dari kasur. Tersedia dalam tiga bentuk: landscape, lencana tali, dan dua sisi.
+
+**Kode QR terdaftar**:
+Kode QR yang diterima oleh Tugas Bangun scan QR. Bisa berasal dari Kartu QR buatan aplikasi (langsung terdaftar) atau dari kode lain yang didaftarkan dengan memindainya.
+

@@ -334,4 +334,15 @@ class ScreenshotTest {
         rule.onNodeWithText("Pengaturan").performClick(); rule.waitForIdle()
         shot("settings_screen")
     }
+
+    @Test fun qrTabAndCardScreen() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.saveQr(ctx, listOf(QrCode("Kamar mandi", "pastibangun:v1:AB3DK9QR"), QrCode("Dapur", "https://contoh.id/kode-lama")))
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Kode QR").performClick(); rule.waitForIdle()
+        shot("qr_tab")
+        rule.onNodeWithText("Buat kode QR").performClick(); rule.waitForIdle()
+        shot("qr_card_screen_empty")
+    }
 }
