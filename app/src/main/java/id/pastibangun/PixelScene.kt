@@ -28,7 +28,8 @@ object UiFlags { @Volatile var animate = true; @Volatile var frozenT = 0L }
 
 enum class SceneLayout(val w: Int, val h: Int) { ROOM(96, 64), FULL(72, 156), BANNER(96, 30) }
 
-fun hourFloat(): Float { val t = LocalTime.now(); return t.hour + t.minute / 60f + t.second / 3600f }
+private var hourOverride: Float? = null
+fun hourFloat(): Float = hourOverride ?: LocalTime.now().let { it.hour + it.minute / 60f + it.second / 3600f }
 fun phaseName(h: Float) = when { h < 5 || h >= 19 -> "Malam"; h < 7 -> "Subuh"; h < 11 -> "Pagi"; h < 15 -> "Siang"; h < 18 -> "Sore"; else -> "Petang" }
 
 private fun hex(s: String): Color = Color(android.graphics.Color.parseColor(s))
@@ -54,9 +55,22 @@ private fun sky(h: Float): Triple<Color, Color, Float> {
 
 /** Kanvas piksel logis; satu unit logis = [s] piksel layar. */
 private class Px(val d: DrawScope, val s: Float) {
+    // Area potong: semua gambar di luar kotak ini dibuang. Dipakai untuk mengurung isi jendela (langit, awan, gedung, cuaca).
+    private var cx0 = Int.MIN_VALUE; private var cy0 = Int.MIN_VALUE; private var cx1 = Int.MAX_VALUE; private var cy1 = Int.MAX_VALUE
+
+    inline fun inside(x: Int, y: Int, w: Int, h: Int, block: () -> Unit) {
+        val old = saveClip(); setClip(x, y, x + w, y + h)
+        try { block() } finally { restoreClip(old) }
+    }
+    fun saveClip() = intArrayOf(cx0, cy0, cx1, cy1)
+    fun setClip(x0: Int, y0: Int, x1: Int, y1: Int) { cx0 = x0; cy0 = y0; cx1 = x1; cy1 = y1 }
+    fun restoreClip(c: IntArray) = setClip(c[0], c[1], c[2], c[3])
+
     fun r(col: Color, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) {
+        val x0 = maxOf(x, cx0); val y0 = maxOf(y, cy0); val x1 = minOf(x + w, cx1); val y1 = minOf(y + h, cy1)
+        if (x1 <= x0 || y1 <= y0) return
         val pad = if (a < 1f) 0f else 0.6f   // piksel transparan tidak boleh saling menimpa
-        d.drawRect(col.copy(alpha = a), Offset(x * s, y * s), Size(w * s + pad, h * s + pad))
+        d.drawRect(col.copy(alpha = a), Offset(x0 * s, y0 * s), Size((x1 - x0) * s + pad, (y1 - y0) * s + pad))
     }
     fun r(col: String, x: Int, y: Int, w: Int = 1, h: Int = 1, a: Float = 1f) = r(hex(col), x, y, w, h, a)
     fun disc(col: String, cx: Int, cy: Int, rad: Int) {
@@ -164,8 +178,12 @@ private fun windowFrame(p: Px, x: Int, y: Int, w: Int, h: Int) { p.r("#2b2140", 
 private fun sceneRoom(p: Px, t: Long, ring: Boolean, music: Boolean, weather: WeatherType?) {
     val H = hourFloat(); val dayish = H >= 6 && H < 18.7f
     p.r(if (dayish) "#6a5a8a" else "#2a2142", 0, 0, 96, 64)
-    windowFrame(p, 22, 6, 52, 30); skyBlock(p, 22, 6, 52, 30, H, t); skyline(p, 22, 36, 52, H, t)
-    if (!ring) weatherOverlay(p, 22, 6, 52, 30, weather, t)
+    windowFrame(p, 22, 6, 52, 30)
+    // semua yang ada di luar jendela dikurung ke bingkai jendela
+    p.inside(22, 6, 52, 30) {
+        skyBlock(p, 22, 6, 52, 30, H, t); skyline(p, 22, 36, 52, H, t)
+        if (!ring) weatherOverlay(p, 22, 6, 52, 30, weather, t)
+    }
     p.r("#6b4b3a", 47, 6, 2, 30); p.r("#6b4b3a", 22, 20, 52, 2)
     p.r("#b86a3c", 9, 44, 8, 8); p.r("#4cae6a", 10, 34, 2, 10); p.r("#4cae6a", 14, 36, 2, 8); p.r("#7ad28f", 8, 36, 3, 2); p.r("#7ad28f", 15, 34, 3, 2)
     p.r("#6b4b3a", 84, 36, 2, 16); p.r("#fbbf24", 80, 30, 10, 7); p.r("#fde68a", 81, 31, 8, 3)
@@ -306,8 +324,11 @@ private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean, weather: 
     // dinding kamar; langit dan cuaca hanya terlihat lewat jendela
     p.r(if (dayish) "#6a5a8a" else "#2a2142", 0, 0, 96, h)
     val wx = 8; val wy = 2; val ww = 80; val wh = 17
-    windowFrame(p, wx, wy, ww, wh); skyBlock(p, wx, wy, ww, wh, H, t); skyline(p, wx, wy + wh, ww, H, t)
-    if (!ring) weatherOverlay(p, wx, wy, ww, wh, weather, t)
+    windowFrame(p, wx, wy, ww, wh)
+    p.inside(wx, wy, ww, wh) {
+        skyBlock(p, wx, wy, ww, wh, H, t); skyline(p, wx, wy + wh, ww, H, t)
+        if (!ring) weatherOverlay(p, wx, wy, ww, wh, weather, t)
+    }
     p.r("#6b4b3a", wx + ww / 2 - 1, wy, 2, wh)
     p.r("#6b4b3a", 0, h - 6, 96, 6); p.r("#8a5a3c", 0, h - 6, 96, 1)
     cat(p, 60, h - 16, t, ring); clock(p, 18, h - 15, 7, t, ring)
@@ -315,7 +336,7 @@ private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean, weather: 
 }
 
 @Composable
-fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier, weatherOverride: WeatherType? = null) {
+fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier, weatherOverride: WeatherType? = null, fixedT: Long? = null, fixedHour: Float? = null) {
     var t by remember { mutableLongStateOf(UiFlags.frozenT) }
     val music by MusicController.musicActive.collectAsState()
     val live by MusicController.weather.collectAsState()
@@ -327,11 +348,14 @@ fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier
     Canvas(modifier.fillMaxWidth().aspectRatio(layout.w / layout.h.toFloat())) {
         val s = size.width / layout.w
         val p = Px(this, s)
+        hourOverride = fixedHour
+        val t = fixedT ?: t
         // posisi loop cuaca: dari pemutar bila ada (kilat tepat dengan guntur), kalau tidak dari jam animasi
         wpos = if (!UiFlags.animate) UiFlags.frozenT
             else if (MusicController.weatherPosMs >= 0) (MusicController.weatherPosMs + (SystemClock.elapsedRealtime() - MusicController.weatherPosStamp)) % WeatherSynth.LOOP_MS
             else t % WeatherSynth.LOOP_MS
         when (layout) { SceneLayout.ROOM -> sceneRoom(p, t, ring, music, weather); SceneLayout.FULL -> sceneFull(p, t, ring); SceneLayout.BANNER -> sceneBanner(p, t, ring, music, weather) }
+        hourOverride = null
     }
 }
 

@@ -244,4 +244,47 @@ class ScreenshotTest {
         rule.onNodeWithText("Pilih sendiri saat dering").performScrollTo()
         rule.waitForIdle(); shot("editor_tasks")
     }
+
+    // ---- Isi jendela (langit, awan, bintang, gedung, cuaca) tidak boleh menjorok ke dinding kamar ----
+    private fun assertWallStaysClean(layout: SceneLayout, bands: List<IntArray>, hour: Float, weather: id.pastibangun.engine.WeatherType?) {
+        // 12 adegan pada waktu animasi berbeda, ditata 3 kolom x 4 baris dalam satu gambar.
+        val ts = (0 until 12).map { it * 6300L + (if (it % 3 == 1) 900L * 44 else 0L) }
+        rule.setContent {
+            PastiBangunTheme {
+                androidx.compose.foundation.layout.Row {
+                    for (c in 0 until 3) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+                        for (r in 0 until 4) PixelScene(layout, ring = false, weatherOverride = weather, fixedT = ts[c * 4 + r], fixedHour = hour)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val img = snap()
+        val sceneW = img.width / 3.0; val sc = sceneW / layout.w; val sceneH = sceneW * layout.h / layout.w
+        fun px(i: Int, lx: Int, ly: Int): Int {
+            val c = i / 4; val r = i % 4
+            return img.getPixel((c * sceneW + (lx + 0.5) * sc).toInt(), (r * sceneH + (ly + 0.5) * sc).toInt())
+        }
+        val bad = StringBuilder(); var total = 0
+        for (i in 1 until 12) for (b in bands) for (ly in b[1]..b[3]) for (lx in b[0]..b[2]) {
+            if (px(i, lx, ly) != px(0, lx, ly)) { total++; if (bad.length < 160) bad.append("[t=${ts[i]} x=$lx y=$ly] ") }
+        }
+        org.junit.Assert.assertEquals("isi jendela menjorok ke dinding ($layout, jam $hour, cuaca $weather): $total titik. $bad", 0, total)
+    }
+
+    // pita dinding di sekeliling jendela (x0,y0,x1,y1 dalam piksel logis), jauh dari tanaman, lampu, meja
+    private val roomWall = listOf(intArrayOf(0, 0, 95, 3), intArrayOf(12, 4, 19, 28), intArrayOf(76, 4, 82, 28))
+    private val bannerWall = listOf(intArrayOf(0, 0, 5, 22), intArrayOf(91, 0, 95, 22))
+    private val hours = listOf(7f, 13f, 18.5f, 22f)
+    @Test fun roomWallClean7() = assertWallStaysClean(SceneLayout.ROOM, roomWall, 7f, null)
+    @Test fun roomWallClean13() = assertWallStaysClean(SceneLayout.ROOM, roomWall, 13f, null)
+    @Test fun roomWallClean18() = assertWallStaysClean(SceneLayout.ROOM, roomWall, 18.5f, null)
+    @Test fun roomWallClean22() = assertWallStaysClean(SceneLayout.ROOM, roomWall, 22f, null)
+    @Test fun roomWallCleanStorm() = assertWallStaysClean(SceneLayout.ROOM, roomWall, 22f, id.pastibangun.engine.WeatherType.STORM)
+    @Test fun roomWallCleanSnowDay() = assertWallStaysClean(SceneLayout.ROOM, roomWall, 13f, id.pastibangun.engine.WeatherType.SNOW)
+    @Test fun bannerWallClean7() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 7f, null)
+    @Test fun bannerWallClean13() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 13f, null)
+    @Test fun bannerWallClean18() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 18.5f, null)
+    @Test fun bannerWallClean22() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 22f, null)
+    @Test fun bannerWallCleanStorm() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 22f, id.pastibangun.engine.WeatherType.STORM)
 }
