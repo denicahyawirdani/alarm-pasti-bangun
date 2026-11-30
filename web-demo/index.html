@@ -48,6 +48,6 @@ function newTask(){$('taskPrompt').textContent='Berapa hasil dari 8 × 7?';$('ta
 function finishTask(){if($('taskInput').value.trim().toUpperCase()===$('taskAnswer').textContent){$('ring').classList.add('hidden');toast('Tantangan selesai. Kamu berhasil bangun! ☀️')}else toast('Belum tepat. Coba lagi!')}
 function toast(msg){let t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.append(t);setTimeout(()=>t.remove(),2300)}
 function toggleAudio(btn,type){if(oscillators.length){stopAudio();btn.textContent='▶ Putar';return}try{audioCtx=new(window.AudioContext||window.webkitAudioContext)();let o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=type==='lofi'?220:type==='rain'?130:390;g.gain.value=.025;o.connect(g);g.connect(audioCtx.destination);o.start();oscillators.push(o);btn.textContent='Ⅱ Stop';toast('Audio demo diputar')}catch(e){toast('Browser tidak mendukung audio demo')}}
-function stopAudio(){oscillators.forEach(o=>{try{o.stop()}catch(e){}});oscillators=[];if(audioCtx){audioCtx.close();audioCtx=null}document.querySelectorAll('#page-music .btn').forEach(b=>{if(b.textContent.includes('Stop'))b.textContent='▶ Putar'}}
+function stopAudio(){oscillators.forEach(o=>{try{o.stop()}catch(e){}});oscillators=[];if(audioCtx){audioCtx.close();audioCtx=null}document.querySelectorAll('#page-music .btn').forEach(b=>{if(b.textContent.includes('Stop'))b.textContent='▶ Putar'})}
 render();
 </script></body></html>
