@@ -92,32 +92,36 @@ fun RingScreen(onFinish: () -> Unit) {
             PixelScene(if (imeOpen) SceneLayout.BANNER else SceneLayout.ROOM, ring = !snoozed)
         }
 
-        // ---- Tengah: tugas atau hitung mundur Jeda (satu-satunya bagian yang menggulir) ----
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp, 10.dp, 14.dp, 6.dp)) {
+        // ---- Tengah: hitung mundur Jeda (bila sedang Jeda) dan tugas, yang tetap terlihat dan bisa dikerjakan ----
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp, 10.dp, 14.dp, 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (snoozed) {
                 val left = ((u.snoozeUntilMs - now) / 1000).coerceAtLeast(0)
-                Panel(Modifier.fillMaxWidth()) {
-                    T("JEDA", 12, C.Amber, pixel2 = true)
-                    T("%02d:%02d".format(left / 60, left % 60), 34, pixel2 = true, modifier = Modifier.padding(vertical = 10.dp))
-                    T("Suara kembali otomatis. Sisa jeda: ${u.snoozesLeft}x", 14, C.Lav)
-                }
-            } else {
-                Panel(Modifier.fillMaxWidth()) {
-                    val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1} dari ${u.taskCount}"
-                    u.task?.let { task ->
-                        T("$label | ${taskLabel(task)}", 13, C.Lav)
-                        Spacer(Modifier.height(10.dp))
-                        key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone(u.taskIndex, u.usingBackup) } }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Amber.copy(alpha = .14f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        T("JEDA | suara kembali dalam", 12, C.Amber)
+                        T("Sisa jeda: ${u.snoozesLeft}x. Selesaikan tugas untuk mematikan sekarang.", 12, C.Lav, modifier = Modifier.padding(top = 2.dp))
                     }
+                    T("%02d:%02d".format(left / 60, left % 60), 24, C.Amber, pixel2 = true)
                 }
             }
-            msg?.let { T(it, 13, C.Rose, modifier = Modifier.padding(top = 6.dp)) }
+            Panel(Modifier.fillMaxWidth()) {
+                val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1} dari ${u.taskCount}"
+                u.task?.let { task ->
+                    T("$label | ${taskLabel(task)}", 13, C.Lav)
+                    Spacer(Modifier.height(10.dp))
+                    key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone(u.taskIndex, u.usingBackup) } }
+                }
+            }
+            msg?.let { T(it, 13, C.Rose) }
         }
 
         // ---- Bawah: Jeda dan Tugas Cadangan (tetap terlihat) ----
         Column(Modifier.fillMaxWidth().padding(14.dp, 4.dp, 14.dp, 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!snoozed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PButton(
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!snoozed) PButton(
                     if (u.snoozesLeft > 0) "Jeda ${u.alarm.snooze.durationMinutes} mnt\n(sisa ${u.snoozesLeft}x)" else "Jeda habis",
                     Modifier.weight(1f), ghost = true, enabled = u.snoozesLeft > 0
                 ) {

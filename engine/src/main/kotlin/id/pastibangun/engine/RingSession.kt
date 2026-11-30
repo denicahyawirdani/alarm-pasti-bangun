@@ -78,7 +78,8 @@ class RingSession(
 
     /** Tugas yang sedang aktif selesai. Dering Mati setelah tugas terakhir. */
     fun completeCurrentTask() {
-        if (state != RingState.RINGING) return
+        // Tugas tetap bisa dikerjakan saat Jeda: menyelesaikannya mematikan Dering tanpa menunggu Jeda habis.
+        if (state == RingState.DONE) return
         if (usingBackup) { state = RingState.DONE; return }
         taskIndex++
         if (taskIndex >= plan.size) state = RingState.DONE
@@ -86,7 +87,7 @@ class RingSession(
 
     /** Pengguna beralih ke Tugas Cadangan karena tugas utama mustahil dikerjakan. */
     fun switchToBackup() {
-        if (state == RingState.RINGING) usingBackup = true
+        if (state != RingState.DONE) usingBackup = true
     }
 
     /** Saklar Alarm hanya boleh disentuh kalau tidak ada Dering aktif untuk Alarm itu. */

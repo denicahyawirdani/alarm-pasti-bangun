@@ -60,7 +60,7 @@ object RingController {
     /** Hanya menerima penyelesaian untuk tugas yang sedang aktif; panggilan ganda (mis. QR terbaca tiap frame) diabaikan. */
     fun taskDone(index: Int, backup: Boolean) {
         val s = session ?: return
-        if (s.state != RingState.RINGING || s.taskIndex != index || s.usingBackup != backup) return
+        if (s.state == RingState.DONE || s.taskIndex != index || s.usingBackup != backup) return   // boleh saat Jeda
         s.completeCurrentTask()
         RingService.instance?.refresh()
     }

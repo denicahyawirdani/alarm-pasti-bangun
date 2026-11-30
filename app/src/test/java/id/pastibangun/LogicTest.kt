@@ -68,7 +68,7 @@ class LogicTest {
     }
 
     @Test fun rescheduleStillWorksWhenExactAlarmPermissionIsDenied() {
-        shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setCanScheduleExactAlarms(false)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
         Store.upsert(ctx, alarmAt(inTwoMinutes()))
         Scheduler.reschedule(ctx)
         assertNotNull("setAlarmClock tidak butuh izin alarm tepat", shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm)
@@ -147,6 +147,16 @@ class LogicTest {
         RingController.session!!.let { RingController.useBackup(); RingController.taskDone(0, true) }
         startRing(alarmAt(inTwoMinutes(), id = 2))
         assertEquals(RingState.RINGING, RingController.ui.value!!.state)
+    }
+
+    @Test fun taskDoneDuringSnoozeEndsTheRing() {
+        startRing(alarmAt(inTwoMinutes(), tasks = listOf(TaskSpec(TaskType.MATH, 1, 1))))
+        assertEquals(SnoozeResult.Started, RingController.snooze(false))
+        assertEquals(RingState.SNOOZED, RingController.ui.value!!.state)
+        assertNotNull("tugas harus tetap tersedia saat Jeda", RingController.ui.value!!.task)
+        RingController.taskDone(0, false)
+        assertEquals(RingState.DONE, RingController.ui.value!!.state)
+        assertEquals(-1L, Store.activeRing(ctx))
     }
 
     @Test fun backupTaskEndsTheRing() {

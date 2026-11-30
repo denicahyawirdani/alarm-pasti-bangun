@@ -63,6 +63,33 @@ class RingSessionTest {
         assertEquals(SnoozeResult.NotRinging, s.snooze(6 * min))
     }
 
+    @Test fun taskCanBeDoneDuringSnoozeAndEndsTheRing() {
+        val s = RingSession(alarm()); s.start(0)
+        s.snooze(0); assertEquals(RingState.SNOOZED, s.state)
+        assertEquals("tugas tetap terlihat saat Jeda", TaskType.QR, s.currentTask?.type)
+        s.completeCurrentTask()
+        assertEquals(RingState.DONE, s.state)
+        s.tick(10 * min); assertEquals(RingState.DONE, s.state)       // tidak berbunyi lagi setelah Jeda habis
+    }
+
+    @Test fun partialProgressDuringSnoozeKeepsSnoozing() {
+        val tasks = listOf(TaskSpec(TaskType.MATH, 3), TaskSpec(TaskType.QR, 1))
+        val s = RingSession(alarm(tasks = tasks), Random(1)); s.start(0)
+        s.snooze(0)
+        s.completeCurrentTask()
+        assertEquals("masih ada tugas, Jeda berlanjut", RingState.SNOOZED, s.state)
+        assertEquals(1, s.taskIndex)
+        s.tick(5 * min); assertEquals("setelah Jeda habis berbunyi lagi, sisa tugas dilanjutkan", RingState.RINGING, s.state)
+        assertEquals(TaskType.QR, s.currentTask?.type)
+    }
+
+    @Test fun backupTaskCanBeChosenDuringSnooze() {
+        val s = RingSession(alarm()); s.start(0)
+        s.snooze(0); s.switchToBackup()
+        assertTrue(s.usingBackup); assertEquals(RingState.SNOOZED, s.state)
+        s.completeCurrentTask(); assertEquals(RingState.DONE, s.state)
+    }
+
     @Test fun allInOrderNeedsEveryTask() {
         val tasks = listOf(TaskSpec(TaskType.MATH, 3), TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
         val s = RingSession(alarm(tasks = tasks)); s.start(0)

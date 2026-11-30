@@ -54,7 +54,7 @@ class ScreenshotTest {
     @Test fun ringMath() = render("ring_math", ui(TaskSpec(TaskType.MATH, 3, 2)))
     @Test fun ringShake() = render("ring_shake", ui(TaskSpec(TaskType.SHAKE, 30)))
     @Test fun ringEscalated() = render("ring_escalated", ui(TaskSpec(TaskType.MATH, 3, 2), esc = true))
-    @Test fun ringSnoozed() = render("ring_snoozed", ui(null, RingState.SNOOZED))
+    @Test fun ringSnoozed() = render("ring_snoozed", ui(TaskSpec(TaskType.MATH, 3, 2), RingState.SNOOZED))
     @Test fun ringQrNoCodes() = render("ring_qr", ui(TaskSpec(TaskType.QR, 1)))
 
     @Test fun home() {
