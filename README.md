@@ -115,4 +115,6 @@ https://github.com/denicahyawirdani/alarm-pasti-bangun
 
 Kredit tidak boleh dihapus atau disembunyikan. Aplikasi ini sendiri menampilkannya di Pengaturan, bagian "Tentang".
 
+Font (Pixelify Sans dan Press Start 2P) memakai SIL Open Font License 1.1 dan pustaka lain memakai lisensinya sendiri; rinciannya di [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Syarat atribusi di atas berlaku untuk kode, bukan untuk font.
+
 > Catatan: ini bukan nasihat hukum. Syarat atribusi tambahan membuat lisensi ini bukan MIT murni, sehingga GitHub akan menampilkannya sebagai lisensi khusus. Kalau butuh kepastian hukum, konsultasikan dengan ahli.

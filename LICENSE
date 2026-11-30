@@ -27,6 +27,10 @@ furnished to do so, subject to the following conditions:
    the code. The credit MUST NOT be removed, hidden, or altered to suggest a
    different origin.
 
+3. THIRD-PARTY COMPONENTS. Fonts, libraries and other third-party components
+   used by the Software are NOT covered by this license and keep their own
+   licenses. See THIRD_PARTY_NOTICES.md.
+
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE

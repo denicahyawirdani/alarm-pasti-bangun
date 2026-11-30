@@ -63,7 +63,7 @@ fun PastiBangunTheme(content: @Composable () -> Unit) {
  * Semua angka ditulis dengan Press Start 2P: di ukuran kecil, angka Pixelify sering tertukar (5 terbaca S, 2 dan 8 mirip).
  * Huruf tetap Pixelify. Angka dibuat sedikit lebih kecil supaya tingginya serasi dengan huruf.
  */
-private fun clearDigits(text: String, size: Int): AnnotatedString {
+internal fun clearDigits(text: String, size: Int): AnnotatedString {
     if (text.none { it.isDigit() }) return AnnotatedString(text)
     val digit = SpanStyle(fontFamily = Pixel2, fontSize = (size * 0.78f).sp, letterSpacing = 0.8.sp)
     return buildAnnotatedString { for (c in text) if (c.isDigit()) withStyle(digit) { append(c) } else append(c) }
@@ -145,3 +145,8 @@ fun Stepper(label: String, value: Int, min: Int, max: Int, step: Int = 1, suffix
 }
 
 val Int.dpx: Dp get() = this.dp
+
+/** Untuk kolom isian: angka yang diketik pengguna ikut tampil dengan font angka yang tegas. Posisi kursor tidak berubah. */
+fun clearDigitsTransformation(size: Int) = androidx.compose.ui.text.input.VisualTransformation { text ->
+    androidx.compose.ui.text.input.TransformedText(clearDigits(text.text, size), androidx.compose.ui.text.input.OffsetMapping.Identity)
+}

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.pastibangun.engine.RingState
 import id.pastibangun.engine.SnoozeResult
@@ -91,7 +92,7 @@ fun RingScreen(onFinish: () -> Unit) {
                 PixelIcon("alarm", 16.dp, statusColor); Spacer(Modifier.width(8.dp))
                 T(if (snoozed) "Hening sementara" else if (u.escalated) "ESKALASI! Selesaikan tugasmu" else "DERING, bangun!", 15, statusColor, bold = true)
             }
-            val sub = listOfNotNull(u.alarm.label.takeIf { it.isNotBlank() }, if (u.test) "Mode uji coba" else null).joinToString(" | ")
+            val sub = listOfNotNull(u.alarm.label.takeIf { it.isNotBlank() }, if (u.test) "Mode uji coba" else null).joinToString(", ")
             if (sub.isNotEmpty()) T(sub, 13, C.Lav, modifier = Modifier.padding(top = 4.dp))
         }
 
@@ -109,7 +110,7 @@ fun RingScreen(onFinish: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        T("JEDA | suara kembali dalam", 12, C.Amber)
+                        T("JEDA, suara kembali dalam", 12, C.Amber)
                         T("Sisa jeda: ${u.snoozesLeft}x. Selesaikan tugas untuk mematikan sekarang.", 12, C.Lav, modifier = Modifier.padding(top = 2.dp))
                     }
                     T("%02d:%02d".format(left / 60, left % 60), 24, C.Amber, pixel2 = true)
@@ -137,7 +138,7 @@ fun RingScreen(onFinish: () -> Unit) {
                 Panel(Modifier.fillMaxWidth()) {
                     val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1} dari ${u.taskCount}"
                     u.task?.let { task ->
-                        T("$label | ${taskLabel(task)}", 13, C.Lav)
+                        T("$label: ${taskLabel(task)}", 13, C.Lav)
                         Spacer(Modifier.height(10.dp))
                         key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone(u.taskIndex, u.usingBackup) } }
                     }
@@ -186,6 +187,7 @@ private fun EffortDialog(onCancel: () -> Unit, onOk: () -> Unit) {
                 T(problem.text.replace('×', 'x').replace('−', '-') + " = ?", 22, pixel2 = true)
                 androidx.compose.material3.OutlinedTextField(
                     input, { input = it.filter(Char::isDigit).take(6) }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Pixel2, fontSize = 22.sp, color = C.Cream),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                 )
             }

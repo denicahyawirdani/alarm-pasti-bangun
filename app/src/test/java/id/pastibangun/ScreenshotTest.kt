@@ -318,4 +318,20 @@ class ScreenshotTest {
         }
         rule.waitForIdle(); shot("numbers_sheet")
     }
+
+    @Test fun editorTopForDigits() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.saveAlarms(ctx, emptyList())
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Alarm").performClick(); rule.waitForIdle()
+        shot("editor_top")
+    }
+
+    @Test fun settingsForDigits() {
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Pengaturan").performClick(); rule.waitForIdle()
+        shot("settings_screen")
+    }
 }

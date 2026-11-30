@@ -139,7 +139,7 @@ private fun HomeScreen(alarms: List<Alarm>, permTick: Int, onEdit: (Alarm) -> Un
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             T("Alarm saya", 19)
             val n = next
-            T(if (n == null) "$active aktif" else "$active aktif | ${untilText(n.second)}", 13, C.Lav)
+            T(if (n == null) "$active aktif" else "$active aktif, ${untilText(n.second)}", 13, C.Lav)
         }
         if (missing.isNotEmpty()) {
             Row(
@@ -246,7 +246,7 @@ private fun AlarmCard(a: Alarm, onClick: () -> Unit, onSwitch: (Boolean) -> Unit
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PixelIcon("snooze", 12.dp, C.Lav); Spacer(Modifier.width(7.dp))
-                T("Jeda ${a.snooze.durationMinutes} mnt x${a.snooze.maxCount}${if (a.snooze.requiresEffort) " | effort" else ""}", 13, C.Lav)
+                T("Jeda ${a.snooze.durationMinutes} mnt x${a.snooze.maxCount}${if (a.snooze.requiresEffort) ", effort" else ""}", 13, C.Lav)
             }
             if (modeText.isNotEmpty()) T(modeText, 13, C.Lav)
         }
@@ -291,7 +291,7 @@ private fun Editor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, onSave: 
             Panel(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(time) }
                 OutlinedTextField(label, { label = it.take(30) }, label = { T("Label", 13, C.Lav) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(fontFamily = Pixel, fontSize = 16.sp, color = C.Cream))
+                    textStyle = TextStyle(fontFamily = Pixel, fontSize = 16.sp, color = C.Cream), visualTransformation = clearDigitsTransformation(16))
             }
             Panel(Modifier.fillMaxWidth()) {
                 T("Hari (kosong = sekali jalan)", 14, C.Lav)
@@ -424,7 +424,7 @@ private fun QrScreen() {
             Panel(Modifier.fillMaxWidth()) {
                 T("Terbaca: ${scanned!!.take(60)}", 14, C.Mint)
                 OutlinedTextField(name, { name = it.take(30) }, label = { T("Nama tempat (misal: Kamar mandi)", 13, C.Lav) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textStyle = TextStyle(fontFamily = Pixel, fontSize = 16.sp, color = C.Cream))
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textStyle = TextStyle(fontFamily = Pixel, fontSize = 16.sp, color = C.Cream), visualTransformation = clearDigitsTransformation(16))
                 PButton("Simpan kode", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) {
                     val v = scanned!!
                     codes = (codes.filter { it.value != v } + QrCode(name.trim(), v)).also { Store.saveQr(ctx, it) }
@@ -509,6 +509,7 @@ private fun SettingsScreen(permTick: Int) {
             T("Based on Pasti Bangun by denicahyawirdani", 13, C.Amber, modifier = Modifier.padding(top = 6.dp))
             T("github.com/denicahyawirdani/alarm-pasti-bangun", 12, C.Cream, modifier = Modifier.padding(top = 2.dp))
             T("Lisensi: MIT dengan syarat atribusi. Aplikasi atau kode turunan wajib mencantumkan kredit ini.", 12, C.Lav, modifier = Modifier.padding(top = 6.dp))
+            T("Font: Pixelify Sans dan Press Start 2P (SIL Open Font License 1.1).", 12, C.Lav, modifier = Modifier.padding(top = 6.dp))
         }
         Panel(Modifier.fillMaxWidth()) {
             T("Batas yang jujur", 14, C.Lav)
