@@ -408,12 +408,18 @@ private fun QrScreen() {
     var scanning by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
+    var card by remember { mutableStateOf<CardDraft?>(null) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; if (it) scanning = true }
 
+    card?.let { d ->
+        QrCardScreen(d) { card = null; codes = Store.qrCodes(ctx) }
+        return
+    }
+
     Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         T("Kode QR / barcode", 22)
-        T("Tempel kode (QR atau barcode apa saja) di tempat jauh dari kasur, misalnya kamar mandi atau dapur. Daftarkan di sini dengan memindainya. Tugas Scan QR hanya menerima kode yang terdaftar.", 14, C.Lav)
+        T("Buat kartu QR sendiri lalu cetak dan tempel di tempat jauh dari kasur (kamar mandi, dapur), atau daftarkan kode yang sudah kamu punya dengan memindainya. Tugas Scan QR hanya menerima kode yang terdaftar.", 14, C.Lav)
         if (scanning && scanned == null) {
             Panel(Modifier.fillMaxWidth()) {
                 QrScanner(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(12.dp))) { v -> scanned = v }
@@ -432,14 +438,19 @@ private fun QrScreen() {
                 }
             }
         } else {
-            PButton("Pindai kode baru", Modifier.fillMaxWidth(), icon = "qr") { if (granted) scanning = true else launcher.launch(Manifest.permission.CAMERA) }
+            PButton("Buat kode QR", Modifier.fillMaxWidth(), icon = "plus") {
+                card = CardDraft("", QrCodeId.generate(kotlin.random.Random.Default, codes.map { it.value }.toSet()), registered = false)
+            }
+            PButton("Daftarkan kode yang sudah ada (pindai)", Modifier.fillMaxWidth(), icon = "qr", ghost = true) { if (granted) scanning = true else launcher.launch(Manifest.permission.CAMERA) }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (codes.isEmpty()) item { T("Belum ada kode terdaftar.", 15, C.Lav) }
             items(codes, key = { it.value }) { c ->
+                val ownId = QrCodeId.idOf(c.value)
                 Panel(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { T(c.name, 17, C.Amber); T(c.value.take(40), 12, C.Lav) }
+                        Column(Modifier.weight(1f)) { T(c.name, 17, C.Amber); T(if (ownId != null) QrCodeId.label(ownId) else c.value.take(40), 12, C.Lav) }
+                        if (ownId != null) Chip("Kartu", on = true, modifier = Modifier.padding(end = 6.dp)) { card = CardDraft(c.name, ownId, registered = true) }
                         PixelIcon("trash", 18.dp, C.Rose, Modifier.clickable { codes = codes.filter { it.value != c.value }.also { Store.saveQr(ctx, it) } }.padding(8.dp))
                     }
                 }

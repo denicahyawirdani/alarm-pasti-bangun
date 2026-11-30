@@ -21,6 +21,7 @@ Tampilannya bergaya pixel lofi: kamar kecil dengan kucing, jam weker, pemutar pi
   - **Acak satu**: satu tugas dipilih acak dari yang kamu tentukan.
   - **Pilih sendiri saat dering**: begitu alarm berbunyi, tugasmu ditampilkan dan kamu memilih satu sendiri.
   - **Semua berurutan**.
+- **Kartu QR buatan sendiri**: tab *Kode QR* punya tombol **Buat kode QR** yang membuat kartu bergaya pixel lofi (kucing dan jam weker) berisi QR dan nama tempat, dalam tiga bentuk (landscape, lencana tali, dua sisi) dan dua tema (gelap atau terang untuk hemat tinta). Kartu bisa **diunduh sebagai PNG** (dengan penanda ukuran fisik) atau **dicetak** pada ukuran kartu ID asli (85,6 x 54 mm). Kode langsung terdaftar saat disimpan, diunduh, atau dicetak. Kode dari luar tetap bisa didaftarkan dengan memindainya.
 - **Tugas Cadangan** (soal matematika) sebagai jalan keluar bila tugas utama mustahil dikerjakan, misalnya kode QR hilang. Tidak ada tombol "matikan saja".
 
 ### Jeda
@@ -87,7 +88,7 @@ Istilah yang dipakai di kode dan di UI dijelaskan di [`CONTEXT.md`](CONTEXT.md).
 | Lapisan | Isi | Cara menjalankan |
 | --- | --- | --- |
 | Mesin | Aturan Dering, Jeda, mode tugas, jadwal, musik dan cuaca | `gradle :engine:test` |
-| Logika aplikasi (Robolectric) | Penyimpanan, penjadwalan alarm, penerima alarm, layanan Dering, layanan suara tidur, editor | `gradle :app:testDebugUnitTest` |
+| Logika aplikasi (Robolectric) | Penyimpanan, penjadwalan alarm, penerima alarm, layanan Dering, layanan suara tidur, editor, pembuatan kartu QR (termasuk pemindaian QR hasil render dan penempatan cetak) | `gradle :app:testDebugUnitTest` |
 | Tampilan (Robolectric) | Tangkapan layar tiap layar, dan pemeriksaan piksel bahwa cuaca tidak bocor keluar jendela | sama, dengan `SHOT_DIR` |
 
 Tes ini berjalan di simulator, bukan di perangkat sungguhan.
@@ -97,6 +98,7 @@ Tes ini berjalan di simulator, bukan di perangkat sungguhan.
 - **Belum diuji menyeluruh di HP sungguhan.** Yang terbukti baru logika dan tampilan di simulator. Suara, getar, senter, kamera, sensor, serta perilaku saat layar mati atau aplikasi dimatikan sistem belum teruji.
 - Dering **tidak bisa dicegah** bila HP dimatikan, baterai habis, atau aplikasi di-*force stop* lewat Pengaturan sistem. Beberapa pabrikan (Xiaomi, Oppo, Samsung, dll.) mematikan aplikasi latar belakang secara agresif walau izin baterai sudah diberikan.
 - Hanya Android. iOS dan web tidak mungkin menjamin perilaku "tidak bisa dimatikan".
+- **Pencetakan kartu belum teruji sungguhan.** Penempatan dan ukuran kartu di halaman A4 diuji (85,6 mm tepat 242,6 titik PDF), dan QR di kartu diuji terbaca oleh pemindai ZXing termasuk setelah dikecilkan. Tapi penulisan PDF oleh Android tidak bisa diuji di simulator, dan membaca QR dari kertas cetakan dengan kamera HP pada cahaya redup belum teruji. Cetak satu kartu dan coba pindai dulu.
 - Lagu dan suara cuaca bawaan disintesis dan hanya diperiksa secara angka (durasi, tidak terpotong, ada suara); enak atau tidaknya di telinga belum dinilai oleh siapa pun selain pemiliknya.
 - APK dirilis dengan kunci debug, hanya untuk pemakaian pribadi.
 

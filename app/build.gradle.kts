@@ -13,8 +13,8 @@ android {
         applicationId = "id.pastibangun"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "0.3.5"
+        versionCode = 16
+        versionName = "0.4.0"
     }
     buildTypes {
         release {
@@ -62,8 +62,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.zxing:core:3.5.3")   // pembuat QR untuk kartu (Apache 2.0)
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.google.zxing:core:3.5.3")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.test.ext:junit:1.2.1")

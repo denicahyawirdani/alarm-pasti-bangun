@@ -350,3 +350,92 @@ class SleepWeatherTest {
         assertEquals(SleepMusic.Level.SLEEP, SleepWeather.volumeLabel(SleepWeather.RECOMMENDED_VOLUME))
     }
 }
+
+class QrCardTest {
+    @Test fun generatedIdsHaveTheRightShapeAndNoAmbiguousCharacters() {
+        val r = Random(7)
+        repeat(500) {
+            val id = QrCodeId.generate(r)
+            assertEquals(QrCodeId.LENGTH, id.length)
+            assertTrue(id.none { it in "IO01" }, "karakter membingungkan di $id")
+            assertEquals(id, QrCodeId.idOf(QrCodeId.value(id)))
+        }
+    }
+
+    @Test fun idsAreUniqueAndAvoidExistingValues() {
+        val r = Random(1)
+        val seen = HashSet<String>()
+        repeat(2000) { assertTrue(seen.add(QrCodeId.generate(r, seen.map { QrCodeId.value(it) }.toSet()))) }
+        assertEquals(2000, seen.size)
+    }
+
+    @Test fun idOfRejectsForeignOrMalformedValues() {
+        assertNull(QrCodeId.idOf("https://example.com"))
+        assertNull(QrCodeId.idOf("pastibangun:v1:short"))
+        assertNull(QrCodeId.idOf("pastibangun:v1:AB3DK9QRX"))
+        assertNull(QrCodeId.idOf("pastibangun:v1:ab3dk9qr"))
+        assertNull(QrCodeId.idOf("pastibangun:v1:AB0DK9QR"))       // 0 tidak ada di alfabet
+        assertEquals("AB3DK9QR", QrCodeId.idOf("pastibangun:v1:AB3DK9QR"))
+    }
+
+    @Test fun labelIsReadable() = assertEquals("PB-AB3D-K9QR", QrCodeId.label("AB3DK9QR"))
+
+    @Test fun cardSizesMatchTheStandardIdCard() {
+        assertEquals(85.6f, CardSpec.widthMm(CardShape.LANDSCAPE)); assertEquals(54f, CardSpec.heightMm(CardShape.LANDSCAPE))
+        assertEquals(54f, CardSpec.widthMm(CardShape.BADGE)); assertEquals(85.6f, CardSpec.heightMm(CardShape.BADGE))
+        assertEquals(1027, CardSpec.widthPx(CardShape.LANDSCAPE)); assertEquals(648, CardSpec.heightPx(CardShape.LANDSCAPE))
+        assertEquals(648, CardSpec.widthPx(CardShape.BADGE)); assertEquals(1027, CardSpec.heightPx(CardShape.BADGE))
+        assertEquals(1368, CardSpec.heightPx(CardShape.TWO_SIDED))
+    }
+
+    @Test fun printMathConvertsMillimetresToPdfPoints() {
+        assertEquals(72f, CardSpec.mmToPoints(25.4f), 0.001f)
+        // kartu 85,6 mm harus 242,6 titik
+        assertEquals(242.6f, CardSpec.mmToPoints(85.6f), 0.1f)
+    }
+
+    @Test fun everyShapeFitsOnA4WithMargins() {
+        val a4w = CardSpec.mmToPoints(210f); val a4h = CardSpec.mmToPoints(297f)
+        for (s in CardShape.values()) {
+            val (x, y) = CardSpec.placement(a4w, s)
+            assertTrue(x >= CardSpec.mmToPoints(10f), "margin kiri $s")
+            assertTrue(x + CardSpec.mmToPoints(CardSpec.widthMm(s)) <= a4w - CardSpec.mmToPoints(10f), "margin kanan $s")
+            assertTrue(y + CardSpec.mmToPoints(CardSpec.heightMm(s)) <= a4h - CardSpec.mmToPoints(10f), "margin bawah $s")
+        }
+    }
+
+    @Test fun fileNameIsSafeAndStable() {
+        assertEquals("kartu-qr-kamar-mandi-pb-ab3d-k9qr.png", CardSpec.fileName("Kamar mandi", "AB3DK9QR"))
+        assertEquals("kartu-qr-kartu-pb-ab3d-k9qr.png", CardSpec.fileName("???", "AB3DK9QR"))
+        assertEquals("kartu-qr-teras-belakang-2-pb-ab3d-k9qr.png", CardSpec.fileName("Teras Belakang #2/!", "AB3DK9QR"))
+    }
+
+    @Test fun nameIsTrimmedAndLimited() {
+        assertEquals("Dapur", CardSpec.cleanName("  Dapur  "))
+        assertEquals(CardSpec.MAX_NAME, CardSpec.cleanName("x".repeat(60)).length)
+    }
+
+    private fun tinyPng(): ByteArray {
+        val img = java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        img.setRGB(1, 1, 0xFF8800)
+        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
+    }
+
+    @Test fun physicalSizeChunkIsInsertedAndThePngStaysValid() {
+        val src = tinyPng(); assertTrue(PngMeta.isPng(src)); assertFalse(PngMeta.hasPhys(src), "PNG awal belum punya penanda ukuran")
+        val out = PngMeta.insertPhys(src, 12000)
+        assertEquals(src.size + 21, out.size)
+        assertTrue(PngMeta.hasPhys(out))
+        val back = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(out))
+        assertEquals(3, back.width); assertEquals(2, back.height); assertEquals(0xFF8800, back.getRGB(1, 1) and 0xFFFFFF, "piksel tidak berubah")
+        // PNG masih diawali tanda tangan dan IHDR tetap pertama
+        assertEquals("IHDR", String(out, 12, 4)); assertEquals("pHYs", String(out, 33 + 4, 4))
+    }
+
+    @Test fun insertingTwiceDoesNotDuplicate() {
+        val once = PngMeta.insertPhys(tinyPng(), 12000)
+        assertContentEquals(once, PngMeta.insertPhys(once, 12000))
+    }
+
+    @Test fun rejectsNonPng() { assertFailsWith<IllegalArgumentException> { PngMeta.insertPhys(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9), 12000) } }
+}

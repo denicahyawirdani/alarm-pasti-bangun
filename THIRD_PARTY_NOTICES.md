@@ -24,8 +24,11 @@ Ringkasan lisensi pustaka utama (untuk rincian lengkap, lihat lisensi masing-mas
 | Pustaka | Lisensi |
 | --- | --- |
 | Kotlin, Jetpack Compose, Material 3, AndroidX (termasuk CameraX) | Apache License 2.0 |
+| ZXing core (pembuat QR pada kartu) | Apache License 2.0 |
 | Google ML Kit (pemindai barcode) | Ketentuan Layanan Google ML Kit |
 | Robolectric, JUnit (hanya untuk pengujian, tidak ikut di APK) | MIT, Eclipse Public License 1.0 |
+
+Berkas prototype `prototype/PROTOTYPE-qr-card.html` menyertakan pustaka *qrcode-generator* (Kazuhiko Arase, lisensi MIT) hanya untuk keperluan prototype; pustaka ini tidak ikut di dalam aplikasi.
 
 ## Suara dan gambar
 
