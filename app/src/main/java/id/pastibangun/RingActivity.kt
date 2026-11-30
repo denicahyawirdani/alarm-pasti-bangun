@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,7 @@ class RingActivity : ComponentActivity() {
 
 @Composable
 fun RingScreen(onFinish: () -> Unit) {
-    BackHandler { /* tidak ada jalan keluar lewat tombol kembali */ }
+    BackHandler { if (RingController.test) RingController.cancelTest() /* Dering asli: tidak ada jalan keluar lewat tombol kembali */ }
     val ui by RingController.ui.collectAsStateWithLifecycle()
     var showEffort by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -71,6 +72,13 @@ fun RingScreen(onFinish: () -> Unit) {
         if (u == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("Memuat...", 18) }; return@Column }
         val snoozed = u.state == RingState.SNOOZED
         val statusColor = if (snoozed) C.Lav else C.Rose
+
+        // ---- Uji Dering: bisa dibatalkan sekali ketuk ----
+        if (u.test) Row(
+            Modifier.fillMaxWidth().padding(14.dp, 10.dp, 14.dp, 0.dp).clip(RoundedCornerShape(12.dp)).background(C.Rose)
+                .clickable { RingController.cancelTest() }.padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+        ) { T("Batalkan uji coba", 16, Color(0xFF2A0A0A), bold = true) }
 
         // ---- Kepala: jam dan status (tetap, tidak ikut menggulir) ----
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -107,13 +115,35 @@ fun RingScreen(onFinish: () -> Unit) {
                     T("%02d:%02d".format(left / 60, left % 60), 24, C.Amber, pixel2 = true)
                 }
             }
-            Panel(Modifier.fillMaxWidth()) {
-                val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1} dari ${u.taskCount}"
-                u.task?.let { task ->
-                    T("$label | ${taskLabel(task)}", 13, C.Lav)
-                    Spacer(Modifier.height(10.dp))
-                    key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone(u.taskIndex, u.usingBackup) } }
+            if (u.needsChoice) {
+                Panel(Modifier.fillMaxWidth()) {
+                    T("Pilih tugasmu", 17)
+                    T("Kerjakan satu tugas ini untuk mematikan alarm.", 12, C.Lav, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        u.choices.forEachIndexed { i, spec ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF))
+                                    .clickable { RingController.choose(i) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PixelIcon(taskIconName(spec.type), 26.dp, taskColor(spec.type)); Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) { T(tileName(spec.type), 18); T(tileDetail(spec), 12, C.Lav) }
+                                PixelIcon("right", 14.dp, C.Lav)
+                            }
+                        }
+                    }
                 }
+            } else {
+                Panel(Modifier.fillMaxWidth()) {
+                    val label = if (u.usingBackup) "CADANGAN" else "Tugas ${u.taskIndex + 1} dari ${u.taskCount}"
+                    u.task?.let { task ->
+                        T("$label | ${taskLabel(task)}", 13, C.Lav)
+                        Spacer(Modifier.height(10.dp))
+                        key(task, u.taskIndex, u.usingBackup) { TaskPanel(task) { RingController.taskDone(u.taskIndex, u.usingBackup) } }
+                    }
+                }
+                if (u.alarm.taskMode == id.pastibangun.engine.TaskMode.PICK_ONE && u.choices.size > 1 && u.chosenIndex != null && !u.usingBackup)
+                    Chip("Ganti pilihan", modifier = Modifier.align(Alignment.Start)) { RingController.resetChoice() }
             }
             msg?.let { T(it, 13, C.Rose) }
         }

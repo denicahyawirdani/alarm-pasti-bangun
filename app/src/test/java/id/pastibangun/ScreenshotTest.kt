@@ -171,4 +171,54 @@ class ScreenshotTest {
         shot("music_preview_rain")
         UiFlags.frozenT = 0
     }
+
+    @Test fun ringChoose() = render("ring_choose", ui(null).copy(
+        alarm = alarm.copy(taskMode = TaskMode.PICK_ONE, tasks = listOf(TaskSpec(TaskType.MATH, 3, 2), TaskSpec(TaskType.QR, 1), TaskSpec(TaskType.SHAKE, 30))),
+        choices = listOf(TaskSpec(TaskType.MATH, 3, 2), TaskSpec(TaskType.QR, 1), TaskSpec(TaskType.SHAKE, 30)), needsChoice = true))
+
+    @Test fun ringTestCancelButton() = render("ring_test", ui(TaskSpec(TaskType.MATH, 3, 2)).copy(test = true))
+
+    // ---- Cuaca tidak boleh bocor keluar jendela: bandingkan piksel di luar jendela dengan dan tanpa cuaca ----
+    private fun snap(): Bitmap {
+        val d = rule.activity.window.decorView
+        val b = Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888)
+        d.draw(android.graphics.Canvas(b)); return b
+    }
+
+    private fun assertWeatherStaysInWindow(layout: SceneLayout, win: IntArray, type: id.pastibangun.engine.WeatherType, t: Long) {
+        val w = androidx.compose.runtime.mutableStateOf<id.pastibangun.engine.WeatherType?>(null)
+        UiFlags.frozenT = t
+        rule.setContent { PastiBangunTheme { PixelScene(layout, ring = false, weatherOverride = w.value) } }
+        rule.waitForIdle(); val a = snap()
+        w.value = type; rule.waitForIdle(); val b = snap()
+        val sc = a.width / layout.w.toFloat()
+        val x0 = ((win[0] - 3) * sc).toInt(); val y0 = ((win[1] - 3) * sc).toInt()
+        val x1 = ((win[0] + win[2] + 3) * sc).toInt(); val y1 = ((win[1] + win[3] + 3) * sc).toInt()
+        var outside = 0; var inside = 0
+        for (y in 0 until a.height) for (x in 0 until a.width) if (a.getPixel(x, y) != b.getPixel(x, y)) {
+            if (x in x0 until x1 && y in y0 until y1) inside++ else outside++
+        }
+        UiFlags.frozenT = 0
+        org.junit.Assert.assertTrue("cuaca $type harus terlihat di jendela ($layout)", inside > 0)
+        org.junit.Assert.assertEquals("cuaca $type bocor keluar jendela ($layout): $outside piksel", 0, outside)
+    }
+
+    private val room = intArrayOf(22, 6, 52, 30); private val banner = intArrayOf(8, 2, 80, 17)
+    @Test fun roomRainStaysOutside() = assertWeatherStaysInWindow(SceneLayout.ROOM, room, id.pastibangun.engine.WeatherType.RAIN, 3000)
+    @Test fun roomStormStaysOutside() = assertWeatherStaysInWindow(SceneLayout.ROOM, room, id.pastibangun.engine.WeatherType.STORM, 8600)
+    @Test fun roomSnowStaysOutside() = assertWeatherStaysInWindow(SceneLayout.ROOM, room, id.pastibangun.engine.WeatherType.SNOW, 5000)
+    @Test fun roomWindStaysOutside() = assertWeatherStaysInWindow(SceneLayout.ROOM, room, id.pastibangun.engine.WeatherType.WIND, 2500)
+    @Test fun roomCricketsStayOutside() = assertWeatherStaysInWindow(SceneLayout.ROOM, room, id.pastibangun.engine.WeatherType.CRICKETS, 1000)
+    @Test fun bannerRainStaysOutside() = assertWeatherStaysInWindow(SceneLayout.BANNER, banner, id.pastibangun.engine.WeatherType.RAIN, 3000)
+    @Test fun bannerStormStaysOutside() = assertWeatherStaysInWindow(SceneLayout.BANNER, banner, id.pastibangun.engine.WeatherType.STORM, 8600)
+    @Test fun bannerSnowStaysOutside() = assertWeatherStaysInWindow(SceneLayout.BANNER, banner, id.pastibangun.engine.WeatherType.SNOW, 5000)
+    @Test fun bannerWindStaysOutside() = assertWeatherStaysInWindow(SceneLayout.BANNER, banner, id.pastibangun.engine.WeatherType.WIND, 2500)
+    @Test fun bannerCricketsStayOutside() = assertWeatherStaysInWindow(SceneLayout.BANNER, banner, id.pastibangun.engine.WeatherType.CRICKETS, 1000)
+
+    @Test fun bannerStormShot() {
+        MusicController.weather.value = id.pastibangun.engine.WeatherType.STORM; UiFlags.frozenT = 8600
+        rule.setContent { PastiBangunTheme { PixelScene(SceneLayout.BANNER, ring = false) } }
+        rule.waitForIdle(); shot("banner_storm")
+        MusicController.weather.value = null; UiFlags.frozenT = 0
+    }
 }

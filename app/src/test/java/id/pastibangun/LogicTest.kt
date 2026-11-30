@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -111,9 +112,9 @@ class LogicTest {
     }
 
     // ---------- Layanan Dering ----------
-    private fun startRing(a: Alarm): RingService {
+    private fun startRing(a: Alarm, test: Boolean = false): RingService {
         Store.upsert(ctx, a)
-        return Robolectric.buildService(RingService::class.java, RingService.startIntent(ctx, a.id, false)).create().startCommand(0, 1).get()
+        return Robolectric.buildService(RingService::class.java, RingService.startIntent(ctx, a.id, test)).create().startCommand(0, 1).get()
     }
 
     @Test fun ringServicePublishesStateAndCompletesOnLastTask() {
@@ -177,23 +178,71 @@ class LogicTest {
         assertFalse(MusicController.start(ctx))
     }
 
-    // ---------- Editor: memilih tugas tetap (ujung ke ujung) ----------
-    @Test fun editorLetsMePickWhichTaskIsTheFixedOne() {
+    // ---------- Pilih sendiri saat Dering ----------
+    private val three = listOf(TaskSpec(TaskType.MATH, 1, 1), TaskSpec(TaskType.SHAKE, 10), TaskSpec(TaskType.QR, 1))
+
+    @Test fun pickModeRingAsksMeToChooseAndOnlyThenAcceptsTasks() {
+        startRing(alarmAt(inTwoMinutes(), tasks = three).copy(taskMode = TaskMode.PICK_ONE))
+        val u = RingController.ui.value!!
+        assertTrue("harus menampilkan pilihan", u.needsChoice); assertEquals(3, u.choices.size); assertNull(u.task)
+        RingController.taskDone(0, false)
+        assertEquals("belum memilih: tidak boleh selesai", RingState.RINGING, RingController.ui.value!!.state)
+        RingController.choose(1)
+        val v = RingController.ui.value!!
+        assertFalse(v.needsChoice); assertEquals(TaskType.SHAKE, v.task!!.type); assertEquals(1, v.chosenIndex)
+        RingController.taskDone(0, false)
+        assertEquals(RingState.DONE, RingController.ui.value!!.state)
+    }
+
+    @Test fun pickModeCanChangeChoiceAndChooseDuringSnooze() {
+        startRing(alarmAt(inTwoMinutes(), tasks = three).copy(taskMode = TaskMode.PICK_ONE))
+        RingController.snooze(false)
+        assertTrue("saat Jeda pilihan tetap tampil", RingController.ui.value!!.needsChoice)
+        RingController.choose(2); assertEquals(TaskType.QR, RingController.ui.value!!.task!!.type)
+        RingController.resetChoice(); assertTrue(RingController.ui.value!!.needsChoice)
+        RingController.choose(0); RingController.taskDone(0, false)
+        assertEquals(RingState.DONE, RingController.ui.value!!.state)
+    }
+
+    // ---------- Uji Dering: bisa dibatalkan sekali ketuk ----------
+    @Test fun testRingCanBeCancelledWithOneTap() {
+        startRing(alarmAt(inTwoMinutes()), test = true)
+        assertTrue(RingController.ui.value!!.test)
+        assertTrue(RingController.cancelTest())
+        assertEquals(RingState.DONE, RingController.ui.value!!.state)
+        assertNull(RingController.session); assertEquals(-1L, Store.activeRing(ctx))
+    }
+
+    @Test fun realRingCannotBeCancelled() {
+        startRing(alarmAt(inTwoMinutes()), test = false)
+        assertFalse(RingController.cancelTest())
+        assertEquals(RingState.RINGING, RingController.ui.value!!.state)
+        assertNotNull(RingController.session)
+    }
+
+    // ---------- Editor: memilih mode "pilih sendiri saat dering" (ujung ke ujung) ----------
+    @Test fun editorOffersPickAtRingTimeNotPerTaskPicker() {
         rule.setContent { PastiBangunTheme { App() } }
         rule.waitForIdle()
-        rule.onNodeWithText("Alarm", substring = false).performClick()            // tombol tambah Alarm
+        rule.onNodeWithText("Alarm", substring = false).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("+ Goyang HP").performScrollTo().performClick()       // tugas kedua: goyang
-        rule.onNodeWithText("Satu tetap (pilih sendiri)").performScrollTo().performClick()
+        rule.onNodeWithText("+ Goyang HP").performScrollTo().performClick()
+        rule.onNodeWithText("Pilih sendiri saat dering").performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Pakai tugas ini").performScrollTo().performClick()   // pilih tugas ke-2, bukan yang pertama
+        rule.onNodeWithText("Pakai tugas ini").assertDoesNotExist()                  // pilihan bukan di editor
         rule.onNodeWithText("Simpan").performScrollTo().performClick()
         rule.waitForIdle()
         val saved = Store.alarms(ctx).single()
-        assertEquals(TaskMode.FIXED_ONE, saved.taskMode)
+        assertEquals(TaskMode.PICK_ONE, saved.taskMode)
         assertEquals(listOf(TaskType.MATH, TaskType.SHAKE), saved.tasks.map { it.type })
-        assertEquals("tugas yang dipilih harus tersimpan", 1, saved.fixedIndex)
-        assertEquals(listOf(TaskType.SHAKE), RingSession(saved).plan.map { it.type })
+        assertTrue("saat dering harus memilih", RingSession(saved).needsChoice)
+    }
+
+    @Test fun oldFixedModeIsMigratedToPickMode() {
+        Store.upsert(ctx, alarmAt(inTwoMinutes(), tasks = three).copy(taskMode = TaskMode.PICK_ONE))
+        val raw = ctx.getSharedPreferences("pb", Context.MODE_PRIVATE).getString("alarms", "")!!.replace("PICK_ONE", "FIXED_ONE")
+        ctx.getSharedPreferences("pb", Context.MODE_PRIVATE).edit().putString("alarms", raw).commit()
+        assertEquals(TaskMode.PICK_ONE, Store.alarms(ctx).single().taskMode)
     }
 
     // ---------- Suara tidur: pengaturan berlaku langsung ----------

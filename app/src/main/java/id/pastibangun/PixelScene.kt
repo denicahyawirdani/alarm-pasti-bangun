@@ -302,9 +302,13 @@ private fun sceneFull(p: Px, t: Long, ring: Boolean) {
 }
 
 private fun sceneBanner(p: Px, t: Long, ring: Boolean, music: Boolean, weather: WeatherType?) {
-    val H = hourFloat(); val h = 30
-    skyBlock(p, 0, 0, 96, h, H, t); skyline(p, 0, h, 96, H, t)
-    if (!ring) weatherOverlay(p, 0, 0, 96, h - 6, weather, t)
+    val H = hourFloat(); val h = 30; val dayish = H >= 6 && H < 18.7f
+    // dinding kamar; langit dan cuaca hanya terlihat lewat jendela
+    p.r(if (dayish) "#6a5a8a" else "#2a2142", 0, 0, 96, h)
+    val wx = 8; val wy = 2; val ww = 80; val wh = 17
+    windowFrame(p, wx, wy, ww, wh); skyBlock(p, wx, wy, ww, wh, H, t); skyline(p, wx, wy + wh, ww, H, t)
+    if (!ring) weatherOverlay(p, wx, wy, ww, wh, weather, t)
+    p.r("#6b4b3a", wx + ww / 2 - 1, wy, 2, wh)
     p.r("#6b4b3a", 0, h - 6, 96, 6); p.r("#8a5a3c", 0, h - 6, 96, 1)
     cat(p, 60, h - 16, t, ring); clock(p, 18, h - 15, 7, t, ring)
     if (!ring) recordPlayer(p, 36, h - 15, t, music)

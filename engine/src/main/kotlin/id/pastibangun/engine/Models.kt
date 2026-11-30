@@ -4,7 +4,8 @@ import java.time.DayOfWeek
 
 enum class TaskType { MATH, SHAKE, QR, STEPS }
 
-enum class TaskMode { RANDOM_ONE, FIXED_ONE, ALL_IN_ORDER }
+/** RANDOM_ONE: satu tugas dipilih acak. PICK_ONE: pengguna memilih satu tugas sendiri saat Dering muncul. ALL_IN_ORDER: semua berurutan. */
+enum class TaskMode { RANDOM_ONE, PICK_ONE, ALL_IN_ORDER }
 
 /** Satu Tugas Bangun. [amount] = jumlah soal / goyangan / langkah; [difficulty] 1..3 untuk matematika. */
 data class TaskSpec(val type: TaskType, val amount: Int, val difficulty: Int = 1)
@@ -29,8 +30,6 @@ data class Alarm(
     val snooze: SnoozeRules = SnoozeRules(),
     val tasks: List<TaskSpec> = listOf(TaskSpec(TaskType.MATH, 3, 2)),
     val taskMode: TaskMode = TaskMode.RANDOM_ONE,
-    /** Untuk mode FIXED_ONE: indeks tugas di [tasks] yang dipakai (dipilih pengguna). */
-    val fixedIndex: Int = 0,
     /** Tugas Cadangan: selalu berbasis layar (soal matematika). */
     val backupTask: TaskSpec = TaskSpec(TaskType.MATH, 10, 2),
     /** Batas Waktu Tugas Bangun dalam menit; 0 = tanpa batas. */

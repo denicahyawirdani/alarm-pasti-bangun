@@ -19,8 +19,16 @@ class RingSession(
     val alarm: Alarm,
     random: Random = Random.Default,
 ) {
-    /** Tugas Bangun yang harus diselesaikan pada Dering ini, berurutan. */
-    val plan: List<TaskSpec> = planTasks(alarm, random)
+    /** Semua tugas yang tersedia untuk Alarm ini. */
+    val allTasks: List<TaskSpec> = alarm.tasks.ifEmpty { listOf(alarm.backupTask) }
+
+    /** Tugas Bangun yang harus diselesaikan pada Dering ini, berurutan. Pada mode PICK_ONE berisi semua pilihan sampai pengguna memilih. */
+    var plan: List<TaskSpec> = planTasks(alarm, random)
+        private set
+
+    /** Indeks (di [allTasks]) tugas yang dipilih pengguna pada mode PICK_ONE; null bila belum memilih. */
+    var choice: Int? = null
+        private set
 
     var state: RingState = RingState.RINGING
         private set
@@ -38,9 +46,14 @@ class RingSession(
 
     val snoozesLeft: Int get() = (alarm.snooze.maxCount - snoozesUsed).coerceAtLeast(0)
 
+    /** Pengguna masih harus memilih salah satu tugas (mode PICK_ONE). Tugas Cadangan melewati pilihan ini. */
+    val needsChoice: Boolean
+        get() = alarm.taskMode == TaskMode.PICK_ONE && allTasks.size > 1 && choice == null && !usingBackup && state != RingState.DONE
+
     val currentTask: TaskSpec? get() = when {
         state == RingState.DONE -> null
         usingBackup -> alarm.backupTask
+        needsChoice -> null
         else -> plan.getOrNull(taskIndex)
     }
 
@@ -77,9 +90,21 @@ class RingSession(
     }
 
     /** Tugas yang sedang aktif selesai. Dering Mati setelah tugas terakhir. */
+    /** Pilih satu tugas (mode PICK_ONE). Boleh juga saat Jeda. Pilihan di luar jangkauan atau kedua kalinya diabaikan. */
+    fun choose(index: Int) {
+        if (!needsChoice || index !in allTasks.indices) return
+        choice = index; plan = listOf(allTasks[index]); taskIndex = 0
+    }
+
+    /** Batalkan pilihan supaya bisa memilih tugas lain. */
+    fun resetChoice() {
+        if (alarm.taskMode != TaskMode.PICK_ONE || allTasks.size <= 1 || choice == null || usingBackup || state == RingState.DONE) return
+        choice = null; plan = allTasks; taskIndex = 0
+    }
+
     fun completeCurrentTask() {
         // Tugas tetap bisa dikerjakan saat Jeda: menyelesaikannya mematikan Dering tanpa menunggu Jeda habis.
-        if (state == RingState.DONE) return
+        if (state == RingState.DONE || needsChoice) return
         if (usingBackup) { state = RingState.DONE; return }
         taskIndex++
         if (taskIndex >= plan.size) state = RingState.DONE
@@ -99,7 +124,7 @@ class RingSession(
             val tasks = alarm.tasks.ifEmpty { listOf(alarm.backupTask) }
             return when (alarm.taskMode) {
                 TaskMode.RANDOM_ONE -> listOf(tasks[random.nextInt(tasks.size)])
-                TaskMode.FIXED_ONE -> listOf(tasks[alarm.fixedIndex.coerceIn(0, tasks.size - 1)])
+                TaskMode.PICK_ONE -> if (tasks.size == 1) tasks else tasks   // semua jadi pilihan; satu tugas tak perlu memilih
                 TaskMode.ALL_IN_ORDER -> tasks
             }
         }

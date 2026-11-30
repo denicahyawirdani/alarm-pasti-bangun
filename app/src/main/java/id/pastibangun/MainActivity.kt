@@ -185,12 +185,12 @@ private fun untilText(at: LocalDateTime): String {
     return "dalam ${h} j ${m} m"
 }
 
-private fun taskColor(t: TaskType) = when (t) {
+internal fun taskColor(t: TaskType) = when (t) {
     TaskType.MATH -> C.Amber; TaskType.QR -> C.Mint; TaskType.SHAKE -> C.Rose; TaskType.STEPS -> Color(0xFFA78BFA)
 }
-private fun taskIconName(t: TaskType) = when (t) { TaskType.MATH -> "math"; TaskType.QR -> "qr"; TaskType.SHAKE -> "shake"; TaskType.STEPS -> "steps" }
-private fun tileName(t: TaskType) = when (t) { TaskType.MATH -> "Matematika"; TaskType.QR -> "QR"; TaskType.SHAKE -> "Goyang"; TaskType.STEPS -> "Jalan" }
-private fun tileDetail(s: TaskSpec) = when (s.type) {
+internal fun taskIconName(t: TaskType) = when (t) { TaskType.MATH -> "math"; TaskType.QR -> "qr"; TaskType.SHAKE -> "shake"; TaskType.STEPS -> "steps" }
+internal fun tileName(t: TaskType) = when (t) { TaskType.MATH -> "Matematika"; TaskType.QR -> "QR"; TaskType.SHAKE -> "Goyang"; TaskType.STEPS -> "Jalan" }
+internal fun tileDetail(s: TaskSpec) = when (s.type) {
     TaskType.MATH -> "${s.amount} soal"; TaskType.QR -> "scan"; TaskType.SHAKE -> "${s.amount}x"; TaskType.STEPS -> "${s.amount} langkah"
 }
 
@@ -240,7 +240,7 @@ private fun AlarmCard(a: Alarm, onClick: () -> Unit, onSwitch: (Boolean) -> Unit
         // Kaki: aturan Jeda dan mode
         val modeText = if (a.tasks.size <= 1) "" else when (a.taskMode) {
             TaskMode.RANDOM_ONE -> "Acak 1 dari ${a.tasks.size}"
-            TaskMode.FIXED_ONE -> "Tetap: ${tileName(a.tasks[a.fixedIndex.coerceIn(0, a.tasks.size - 1)].type)}"
+            TaskMode.PICK_ONE -> "Pilih saat dering"
             TaskMode.ALL_IN_ORDER -> "Semua berurutan"
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -274,7 +274,6 @@ private fun Editor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, onSave: 
     var snEffort by remember { mutableStateOf(initial.snooze.requiresEffort) }
     var tasks by remember { mutableStateOf(initial.tasks) }
     var mode by remember { mutableStateOf(initial.taskMode) }
-    var fixedIdx by remember { mutableIntStateOf(initial.fixedIndex) }
     var backupAmt by remember { mutableIntStateOf(initial.backupTask.amount) }
     var backupDiff by remember { mutableIntStateOf(initial.backupTask.difficulty) }
     var limit by remember { mutableIntStateOf(initial.taskTimeLimitMinutes) }
@@ -335,18 +334,14 @@ private fun Editor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, onSave: 
                             T("${i + 1}. ${taskName(t.type)}", 16, C.Amber, modifier = Modifier.weight(1f))
                             if (i > 0) PixelIcon("up", 16.dp, C.Cream, Modifier.clickable {
                                 tasks = tasks.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }
-                                fixedIdx = when (fixedIdx) { i -> i - 1; i - 1 -> i; else -> fixedIdx }
                             }.padding(6.dp))
                             if (i < tasks.size - 1) PixelIcon("down", 16.dp, C.Cream, Modifier.clickable {
                                 tasks = tasks.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }
-                                fixedIdx = when (fixedIdx) { i -> i + 1; i + 1 -> i; else -> fixedIdx }
                             }.padding(6.dp))
                             PixelIcon("trash", 16.dp, C.Rose, Modifier.clickable {
                                 tasks = tasks.filterIndexed { k, _ -> k != i }
-                                fixedIdx = if (fixedIdx == i) 0 else if (i < fixedIdx) fixedIdx - 1 else fixedIdx
                             }.padding(6.dp))
                         }
-                        if (mode == TaskMode.FIXED_ONE && tasks.size > 1) Chip(if (i == fixedIdx) "Dipakai untuk mematikan" else "Pakai tugas ini", on = i == fixedIdx, modifier = Modifier.padding(vertical = 4.dp)) { fixedIdx = i }
                         when (t.type) {
                             TaskType.MATH -> { Stepper("Jumlah soal", t.amount, 1, 10) { v -> tasks = tasks.toMutableList().also { it[i] = t.copy(amount = v) } }
                                 Stepper("Tingkat (1-3)", t.difficulty, 1, 3) { v -> tasks = tasks.toMutableList().also { it[i] = t.copy(difficulty = v) } } }
@@ -366,11 +361,11 @@ private fun Editor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, onSave: 
                 }
                 T("Mode", 14, C.Lav, modifier = Modifier.padding(top = 10.dp))
                 FlowRowCompat {
-                    Chip("Satu acak", on = mode == TaskMode.RANDOM_ONE) { mode = TaskMode.RANDOM_ONE }
-                    Chip("Satu tetap (pilih sendiri)", on = mode == TaskMode.FIXED_ONE) { mode = TaskMode.FIXED_ONE }
+                    Chip("Acak satu", on = mode == TaskMode.RANDOM_ONE) { mode = TaskMode.RANDOM_ONE }
+                    Chip("Pilih sendiri saat dering", on = mode == TaskMode.PICK_ONE) { mode = TaskMode.PICK_ONE }
                     Chip("Semua berurutan", on = mode == TaskMode.ALL_IN_ORDER) { mode = TaskMode.ALL_IN_ORDER }
                 }
-                if (mode == TaskMode.FIXED_ONE && tasks.size > 1) T("Tekan \"Pakai tugas ini\" pada tugas yang kamu mau. Hanya itu yang harus dikerjakan, tidak diacak.", 12, C.Lav, modifier = Modifier.padding(top = 6.dp))
+                if (mode == TaskMode.PICK_ONE && tasks.size > 1) T("Saat Dering muncul, semua tugas di atas ditampilkan dan kamu memilih sendiri satu yang mau dikerjakan.", 12, C.Lav, modifier = Modifier.padding(top = 6.dp))
                 if (mode == TaskMode.RANDOM_ONE && tasks.size > 1) T("Tiap Dering, satu dari tugas di atas dipilih acak.", 12, C.Lav, modifier = Modifier.padding(top = 6.dp))
             }
             Panel(Modifier.fillMaxWidth()) {
@@ -394,7 +389,7 @@ private fun Editor(initial: Alarm, isNew: Boolean, onClose: () -> Unit, onSave: 
                     else -> null
                 }
                 if (error == null) onSave(initial.copy(
-                    hour = time.hour, minute = time.minute, days = days, label = label.trim(), enabled = true, toneId = tone, fixedIndex = fixedIdx.coerceIn(0, (tasks.size - 1).coerceAtLeast(0)),
+                    hour = time.hour, minute = time.minute, days = days, label = label.trim(), enabled = true, toneId = tone,
                     vibrate = vibrate, flash = flash, snooze = SnoozeRules(snDur, snMax, snEffort), tasks = tasks, taskMode = mode,
                     backupTask = TaskSpec(TaskType.MATH, backupAmt, backupDiff), taskTimeLimitMinutes = limit, escalation = esc,
                 ))

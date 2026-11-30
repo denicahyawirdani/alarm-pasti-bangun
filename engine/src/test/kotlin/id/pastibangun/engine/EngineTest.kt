@@ -111,27 +111,66 @@ class RingSessionTest {
         assertEquals(setOf(TaskType.MATH, TaskType.SHAKE, TaskType.QR), seen)
     }
 
-    @Test fun fixedOneUsesTheTaskTheUserPicked() {
-        val tasks = listOf(TaskSpec(TaskType.MATH, 3), TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
-        for ((i, t) in tasks.withIndex()) {
-            val a = alarm(tasks = tasks, mode = TaskMode.FIXED_ONE).copy(fixedIndex = i)
-            repeat(20) { seed ->
-                val s = RingSession(a, Random(seed))
-                assertEquals(listOf(t.type), s.plan.map { it.type }, "fixedIndex=$i seed=$seed")
+    private val three = listOf(TaskSpec(TaskType.MATH, 3), TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
+
+    @Test fun pickModeWaitsForTheUserToChoose() {
+        val s = RingSession(alarm(tasks = three, mode = TaskMode.PICK_ONE)); s.start(0)
+        assertTrue(s.needsChoice)
+        assertNull(s.currentTask, "belum ada tugas sebelum memilih")
+        assertEquals(RingState.RINGING, s.state)
+        s.completeCurrentTask()
+        assertEquals(RingState.RINGING, s.state, "tidak bisa selesai sebelum memilih")
+    }
+
+    @Test fun pickModeUsesExactlyTheChosenTaskNotRandomNotFirst() {
+        for ((i, t) in three.withIndex()) {
+            repeat(10) { seed ->
+                val s = RingSession(alarm(tasks = three, mode = TaskMode.PICK_ONE), Random(seed)); s.start(0)
+                s.choose(i)
+                assertFalse(s.needsChoice)
+                assertEquals(t.type, s.currentTask?.type, "pilihan=$i seed=$seed")
+                s.completeCurrentTask()
+                assertEquals(RingState.DONE, s.state, "hanya tugas pilihan yang perlu dikerjakan")
             }
         }
     }
 
-    @Test fun fixedIndexOutOfRangeFallsBackSafely() {
-        val tasks = listOf(TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
-        assertEquals(listOf(TaskType.QR), RingSession(alarm(tasks = tasks, mode = TaskMode.FIXED_ONE).copy(fixedIndex = 99)).plan.map { it.type })
-        assertEquals(listOf(TaskType.SHAKE), RingSession(alarm(tasks = tasks, mode = TaskMode.FIXED_ONE).copy(fixedIndex = -5)).plan.map { it.type })
+    @Test fun invalidOrRepeatedChoiceIsIgnored() {
+        val s = RingSession(alarm(tasks = three, mode = TaskMode.PICK_ONE)); s.start(0)
+        s.choose(-1); s.choose(3); s.choose(99)
+        assertTrue(s.needsChoice)
+        s.choose(1); s.choose(2)
+        assertEquals(TaskType.SHAKE, s.currentTask?.type, "pilihan kedua diabaikan")
     }
 
-    @Test fun fixedOneUsesFirst() {
-        val tasks = listOf(TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
-        val s = RingSession(alarm(tasks = tasks, mode = TaskMode.FIXED_ONE))
-        assertEquals(listOf(TaskType.SHAKE), s.plan.map { it.type })
+    @Test fun userCanChangeTheirMindWithResetChoice() {
+        val s = RingSession(alarm(tasks = three, mode = TaskMode.PICK_ONE)); s.start(0)
+        s.choose(0); s.resetChoice()
+        assertTrue(s.needsChoice); s.choose(2)
+        assertEquals(TaskType.QR, s.currentTask?.type)
+    }
+
+    @Test fun choosingWorksDuringSnoozeToo() {
+        val s = RingSession(alarm(tasks = three, mode = TaskMode.PICK_ONE)); s.start(0)
+        s.snooze(0); assertTrue(s.needsChoice)
+        s.choose(1); s.completeCurrentTask()
+        assertEquals(RingState.DONE, s.state)
+    }
+
+    @Test fun backupBypassesTheChoice() {
+        val s = RingSession(alarm(tasks = three, mode = TaskMode.PICK_ONE)); s.start(0)
+        s.switchToBackup()
+        assertFalse(s.needsChoice); assertEquals(TaskType.MATH, s.currentTask?.type)
+        s.completeCurrentTask(); assertEquals(RingState.DONE, s.state)
+    }
+
+    @Test fun singleTaskNeverAsksForAChoice() {
+        val s = RingSession(alarm(tasks = listOf(TaskSpec(TaskType.QR, 1)), mode = TaskMode.PICK_ONE)); s.start(0)
+        assertFalse(s.needsChoice); assertEquals(TaskType.QR, s.currentTask?.type)
+    }
+
+    @Test fun otherModesNeverAskForAChoice() {
+        for (m in listOf(TaskMode.RANDOM_ONE, TaskMode.ALL_IN_ORDER)) assertFalse(RingSession(alarm(tasks = three, mode = m)).needsChoice)
     }
 
     @Test fun backupTaskEndsRing() {

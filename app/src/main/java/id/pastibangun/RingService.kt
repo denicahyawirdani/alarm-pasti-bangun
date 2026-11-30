@@ -41,6 +41,10 @@ data class RingUi(
     val usingBackup: Boolean,
     val escalated: Boolean,
     val test: Boolean,
+    /** Semua tugas yang bisa dipilih, dan apakah pengguna masih harus memilih (mode PICK_ONE). */
+    val choices: List<TaskSpec> = emptyList(),
+    val needsChoice: Boolean = false,
+    val chosenIndex: Int? = null,
 )
 
 /** Jembatan antara UI dan layanan; semua dipanggil dari thread utama. */
@@ -58,9 +62,19 @@ object RingController {
     }
 
     /** Hanya menerima penyelesaian untuk tugas yang sedang aktif; panggilan ganda (mis. QR terbaca tiap frame) diabaikan. */
+    fun choose(index: Int) { session?.choose(index); RingService.instance?.refresh() }
+    fun resetChoice() { session?.resetChoice(); RingService.instance?.refresh() }
+
+    /** Uji Dering bisa dibatalkan sekali ketuk. Dering asli tidak bisa. */
+    fun cancelTest(): Boolean {
+        if (!test || session == null) return false
+        RingService.instance?.cancelTest()
+        return true
+    }
+
     fun taskDone(index: Int, backup: Boolean) {
         val s = session ?: return
-        if (s.state == RingState.DONE || s.taskIndex != index || s.usingBackup != backup) return   // boleh saat Jeda
+        if (s.state == RingState.DONE || s.needsChoice || s.taskIndex != index || s.usingBackup != backup) return   // boleh saat Jeda
         s.completeCurrentTask()
         RingService.instance?.refresh()
     }
@@ -97,7 +111,7 @@ class RingService : Service() {
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (ringing) { wakeScreen(); launchActivity() }
+            if (ringing && !RingController.test) { wakeScreen(); launchActivity() }
         }
     }
 
@@ -110,13 +124,15 @@ class RingService : Service() {
             val want = s.state == RingState.RINGING
             if (want && !ringing) startRinging(s.alarm)
             if (!want && ringing) stopRinging()
+            // Uji coba tidak boleh menjebak: kalau layarnya ditinggalkan, uji coba berhenti sendiri.
+            if (RingController.test && !RingController.activityVisible && SystemClock.elapsedRealtime() - lastLaunch > 3000) { finishRing(); return }
             if (ringing) {
                 forceVolume()
                 tickCount++
                 val fast = s.escalated
                 if (s.alarm.flash && (fast || tickCount % 2 == 0)) setTorch(!torchOn)
                 if (s.escalated && s.alarm.vibrate && tickCount % 8 == 0) vibrate(true)
-                if (!RingController.activityVisible && SystemClock.elapsedRealtime() - lastLaunch > 2000) launchActivity()
+                if (!RingController.test && !RingController.activityVisible && SystemClock.elapsedRealtime() - lastLaunch > 2000) launchActivity()
             }
             handler.postDelayed(this, 400)
         }
@@ -277,8 +293,9 @@ class RingService : Service() {
         RingController.ui.value = RingUi(
             alarm = s.alarm, state = s.state, snoozeUntilMs = s.snoozeUntilMs,
             nowMs = SystemClock.elapsedRealtime(), snoozesLeft = s.snoozesLeft, task = s.currentTask,
-            taskIndex = s.taskIndex, taskCount = if (s.usingBackup) 1 else s.plan.size,
+            taskIndex = s.taskIndex, taskCount = if (s.usingBackup || s.needsChoice) 1 else s.plan.size,
             usingBackup = s.usingBackup, escalated = s.escalated, test = RingController.test,
+            choices = s.allTasks, needsChoice = s.needsChoice, chosenIndex = s.choice,
         )
     }
 
@@ -295,9 +312,13 @@ class RingService : Service() {
         stopSelf()
     }
 
+    /** Batalkan Uji Dering. */
+    fun cancelTest() { if (running && RingController.test) finishRing() }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // App di-swipe dari recents: Dering tidak berhenti; munculkan lagi layarnya.
-        if (running) launchActivity()
+        // App di-swipe dari recents: Dering asli tidak berhenti dan layarnya dimunculkan lagi; uji coba berhenti.
+        if (running && RingController.test) finishRing()
+        else if (running) launchActivity()
         super.onTaskRemoved(rootIntent)
     }
 
