@@ -195,4 +195,59 @@ class LogicTest {
         assertEquals("tugas yang dipilih harus tersimpan", 1, saved.fixedIndex)
         assertEquals(listOf(TaskType.SHAKE), RingSession(saved).plan.map { it.type })
     }
+
+    // ---------- Suara tidur: pengaturan berlaku langsung ----------
+    private fun startSound(): MusicService {
+        val svc = Robolectric.buildService(MusicService::class.java, Intent(ctx, MusicService::class.java).setAction(MusicService.ACTION_PLAY))
+            .create().startCommand(0, 1).get()
+        return svc
+    }
+
+    private fun advance(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+
+    @Test fun changingWeatherWhilePlayingSwitchesWithoutRestart() {
+        Store.setSleepMusicOn(ctx, false); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.RAIN)
+        startSound()
+        assertTrue(MusicController.playing.value); assertEquals(WeatherType.RAIN, MusicController.weather.value)
+        Store.setWeatherType(ctx, WeatherType.STORM); MusicController.reload()
+        advance(4000)
+        assertEquals("cuaca harus berganti otomatis", WeatherType.STORM, MusicController.weather.value)
+        assertTrue("sesi tetap berjalan", MusicController.playing.value)
+    }
+
+    @Test fun turningWeatherOffWhilePlayingStopsWhenNothingElsePlays() {
+        Store.setSleepMusicOn(ctx, false); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.WIND)
+        startSound(); assertTrue(MusicController.playing.value)
+        Store.setWeatherMode(ctx, WeatherMode.OFF); MusicController.reload()
+        assertNull(MusicController.weather.value); assertFalse(MusicController.playing.value)
+    }
+
+    @Test fun turningWeatherOffKeepsMusicPlaying() {
+        Store.setSleepMusicOn(ctx, true); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.SNOW)
+        startSound(); assertTrue(MusicController.musicActive.value)
+        Store.setWeatherMode(ctx, WeatherMode.OFF); MusicController.reload()
+        assertNull(MusicController.weather.value); assertTrue("musik jalan terus", MusicController.playing.value && MusicController.musicActive.value)
+    }
+
+    @Test fun turningMusicOnWhilePlayingWeatherStartsMusic() {
+        Store.setSleepMusicOn(ctx, false); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.CRICKETS)
+        startSound(); assertFalse(MusicController.musicActive.value)
+        Store.setSleepMusicOn(ctx, true); MusicController.reload()
+        assertTrue(MusicController.musicActive.value); assertEquals(WeatherType.CRICKETS, MusicController.weather.value)
+    }
+
+    @Test fun turningMusicOffWhilePlayingKeepsWeather() {
+        Store.setSleepMusicOn(ctx, true); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.RAIN)
+        startSound(); assertTrue(MusicController.musicActive.value)
+        Store.setSleepMusicOn(ctx, false); MusicController.reload()
+        assertFalse(MusicController.musicActive.value); assertEquals(WeatherType.RAIN, MusicController.weather.value); assertTrue(MusicController.playing.value)
+    }
+
+    @Test fun ringStopsSoundSession() {
+        Store.setSleepMusicOn(ctx, true); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.RAIN)
+        startSound(); assertTrue(MusicController.playing.value)
+        startRing(alarmAt(inTwoMinutes()))
+        assertFalse("Dering harus menghentikan suara tidur", MusicController.playing.value)
+        assertNull(MusicController.weather.value)
+    }
 }

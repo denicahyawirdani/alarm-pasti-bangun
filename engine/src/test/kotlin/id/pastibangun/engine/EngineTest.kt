@@ -66,7 +66,7 @@ class RingSessionTest {
     @Test fun taskCanBeDoneDuringSnoozeAndEndsTheRing() {
         val s = RingSession(alarm()); s.start(0)
         s.snooze(0); assertEquals(RingState.SNOOZED, s.state)
-        assertEquals("tugas tetap terlihat saat Jeda", TaskType.QR, s.currentTask?.type)
+        assertEquals(TaskType.QR, s.currentTask?.type, "tugas tetap terlihat saat Jeda")
         s.completeCurrentTask()
         assertEquals(RingState.DONE, s.state)
         s.tick(10 * min); assertEquals(RingState.DONE, s.state)       // tidak berbunyi lagi setelah Jeda habis
@@ -77,9 +77,9 @@ class RingSessionTest {
         val s = RingSession(alarm(tasks = tasks), Random(1)); s.start(0)
         s.snooze(0)
         s.completeCurrentTask()
-        assertEquals("masih ada tugas, Jeda berlanjut", RingState.SNOOZED, s.state)
+        assertEquals(RingState.SNOOZED, s.state, "masih ada tugas, Jeda berlanjut")
         assertEquals(1, s.taskIndex)
-        s.tick(5 * min); assertEquals("setelah Jeda habis berbunyi lagi, sisa tugas dilanjutkan", RingState.RINGING, s.state)
+        s.tick(5 * min); assertEquals(RingState.RINGING, s.state, "setelah Jeda habis berbunyi lagi, sisa tugas dilanjutkan")
         assertEquals(TaskType.QR, s.currentTask?.type)
     }
 
