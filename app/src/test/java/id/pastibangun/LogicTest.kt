@@ -33,8 +33,8 @@ class LogicTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
-    @Before fun setUp() { UiFlags.animate = false; Store.saveAlarms(ctx, emptyList()); RingController.session = null; RingController.ui.value = null }
-    @After fun tearDown() { UiFlags.animate = true; RingController.session = null }
+    @Before fun setUp() { TestState.reset(); UiFlags.animate = false; Store.saveAlarms(ctx, emptyList()) }
+    @After fun tearDown() { TestState.reset() }
 
     private fun inTwoMinutes(): LocalDateTime = LocalDateTime.now().plusMinutes(2).withSecond(0).withNano(0)
     private fun alarmAt(t: LocalDateTime, id: Long = 1, days: Set<DayOfWeek> = emptySet(), tasks: List<TaskSpec> = listOf(TaskSpec(TaskType.MATH, 2, 1))) =

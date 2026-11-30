@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +47,7 @@ fun PastiBangunTheme(content: @Composable () -> Unit) {
     )
     val base = Typography()
     val typo = Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = Pixel), displayMedium = base.displayMedium.copy(fontFamily = Pixel),
+        displayLarge = base.displayLarge.copy(fontFamily = Pixel2, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = 0.sp), displayMedium = base.displayMedium.copy(fontFamily = Pixel),
         displaySmall = base.displaySmall.copy(fontFamily = Pixel), headlineLarge = base.headlineLarge.copy(fontFamily = Pixel),
         headlineMedium = base.headlineMedium.copy(fontFamily = Pixel), headlineSmall = base.headlineSmall.copy(fontFamily = Pixel),
         titleLarge = base.titleLarge.copy(fontFamily = Pixel), titleMedium = base.titleMedium.copy(fontFamily = Pixel),
@@ -54,13 +59,25 @@ fun PastiBangunTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = typo, content = content)
 }
 
+/**
+ * Semua angka ditulis dengan Press Start 2P: di ukuran kecil, angka Pixelify sering tertukar (5 terbaca S, 2 dan 8 mirip).
+ * Huruf tetap Pixelify. Angka dibuat sedikit lebih kecil supaya tingginya serasi dengan huruf.
+ */
+private fun clearDigits(text: String, size: Int): AnnotatedString {
+    if (text.none { it.isDigit() }) return AnnotatedString(text)
+    val digit = SpanStyle(fontFamily = Pixel2, fontSize = (size * 0.78f).sp, letterSpacing = 0.8.sp)
+    return buildAnnotatedString { for (c in text) if (c.isDigit()) withStyle(digit) { append(c) } else append(c) }
+}
+
 @Composable
 fun T(text: String, size: Int = 16, color: Color = C.Cream, bold: Boolean = false, pixel2: Boolean = false, modifier: Modifier = Modifier,
-      center: Boolean = false, singleLine: Boolean = false) =
-    Text(text, modifier = modifier, color = color, fontSize = size.sp, fontFamily = if (pixel2) Pixel2 else Pixel,
+      center: Boolean = false, singleLine: Boolean = false) {
+    val shown = remember(text, size, pixel2) { if (pixel2) AnnotatedString(text) else clearDigits(text, size) }
+    Text(shown, modifier = modifier, color = color, fontSize = size.sp, fontFamily = if (pixel2) Pixel2 else Pixel,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null,
         maxLines = if (singleLine) 1 else Int.MAX_VALUE, softWrap = !singleLine)
+}
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =

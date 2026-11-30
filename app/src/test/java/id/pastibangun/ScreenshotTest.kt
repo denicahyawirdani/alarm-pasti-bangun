@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,8 +29,8 @@ import java.io.FileOutputStream
 class ScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    @org.junit.Before fun noAnimation() { UiFlags.animate = false }
-    @org.junit.After fun restore() { UiFlags.animate = true }
+    @org.junit.Before fun noAnimation() { TestState.reset(); UiFlags.animate = false }
+    @org.junit.After fun restore() { TestState.reset() }
 
     private val alarm = Alarm(1, 6, 0, setOf(java.time.DayOfWeek.MONDAY), "Kerja", tasks = listOf(TaskSpec(TaskType.MATH, 3, 2)))
 
@@ -299,5 +302,20 @@ class ScreenshotTest {
             }
         }
         rule.waitForIdle(); shot("day_views")
+    }
+
+    @Test fun numbersSheet() {
+        rule.setContent {
+            PastiBangunTheme {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(C.Midnight).padding(12.dp)) {
+                    T("0123456789  S B", 14)
+                    T("Jeda 5 mnt | sisa 2x", 13); T("Jeda 5 mnt x3", 13); T("2 aktif | dalam 7 j 52 m", 13)
+                    T("Durasi 25 mnt  Jumlah soal 8  Tingkat 2", 15); T("Goyang 25x | Jalan 85 langkah | 3 soal", 12)
+                    T("Volume 25%  Cuaca 35%  Timer 15 30 60 90 mnt", 12); T("Sisa jeda: 2x. Selesaikan tugas sekarang.", 11)
+                    T("Soal 1 dari 3", 13); T("52 83 25 58 28 85 20 50 82 53", 16); T("S 5 B 8 Z 2 O 0 I 1 G 6", 16)
+                }
+            }
+        }
+        rule.waitForIdle(); shot("numbers_sheet")
     }
 }
