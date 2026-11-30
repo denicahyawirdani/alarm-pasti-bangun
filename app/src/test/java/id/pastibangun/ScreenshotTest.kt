@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import id.pastibangun.engine.*
 import org.junit.Rule
@@ -228,5 +231,17 @@ class ScreenshotTest {
         rule.setContent { PastiBangunTheme { PixelScene(SceneLayout.BANNER, ring = false) } }
         rule.waitForIdle(); shot("banner_storm")
         MusicController.weather.value = null; UiFlags.frozenT = 0
+    }
+
+    @Test fun editorTaskSection() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Store.saveAlarms(ctx, emptyList())
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Alarm").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("+ Goyang HP").performScrollTo().performClick()
+        rule.onNodeWithText("+ Scan QR").performScrollTo().performClick()
+        rule.onNodeWithText("Pilih sendiri saat dering").performScrollTo()
+        rule.waitForIdle(); shot("editor_tasks")
     }
 }
