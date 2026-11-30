@@ -37,9 +37,7 @@ class CardPrintAdapter(
             // Kanvas halaman sudah digeser ke area konten; kembalikan ke sudut halaman supaya penempatan mm akurat.
             val cr = page.info.contentRect
             canvas.translate(-cr.left.toFloat(), -cr.top.toFloat())
-            val (x, y) = CardSpec.placement(page.info.pageWidth.toFloat(), shape)
-            val w = CardSpec.mmToPoints(CardSpec.widthMm(shape)); val h = CardSpec.mmToPoints(CardSpec.heightMm(shape))
-            canvas.drawBitmap(bitmap, null, RectF(x, y, x + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            drawCardOnPage(canvas, page.info.pageWidth.toFloat(), bitmap, shape)
             doc.finishPage(page)
             FileOutputStream(dest.fileDescriptor).use { doc.writeTo(it) }
             cb.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
@@ -49,6 +47,13 @@ class CardPrintAdapter(
     }
 
     companion object {
+        /** Menggambar kartu pada ukuran fisik aslinya di kanvas halaman (satuan titik PDF, 72 per inci), di tengah dan dekat tepi atas. */
+        internal fun drawCardOnPage(canvas: android.graphics.Canvas, pageWidthPt: Float, bitmap: Bitmap, shape: CardShape) {
+            val (x, y) = CardSpec.placement(pageWidthPt, shape)
+            val w = CardSpec.mmToPoints(CardSpec.widthMm(shape)); val h = CardSpec.mmToPoints(CardSpec.heightMm(shape))
+            canvas.drawBitmap(bitmap, null, RectF(x, y, x + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+
         fun print(ctx: Context, bitmap: Bitmap, shape: CardShape, jobName: String) {
             val pm = ctx.getSystemService(Context.PRINT_SERVICE) as PrintManager
             pm.print(jobName, CardPrintAdapter(ctx, bitmap, shape, jobName), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build())

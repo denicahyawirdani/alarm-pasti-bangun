@@ -3,10 +3,6 @@ package id.pastibangun
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.os.ParcelFileDescriptor
-import android.print.PrintAttributes
-import android.print.TestLayoutCallback
-import android.print.TestWriteCallback
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -109,22 +105,27 @@ class CardTest {
         assertEquals(Color.WHITE, px)
     }
 
-    // ---------- Cetak ----------
-    @Test fun printAdapterWritesAPdfAtPhysicalSize() {
-        val bmp = QrCardRenderer.render(ctx, CardShape.LANDSCAPE, false, "Kamar mandi", "AB3DK9QR")
-        val adapter = CardPrintAdapter(ctx, bmp, CardShape.LANDSCAPE, "Kartu uji")
-        val attrs = PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).setResolution(PrintAttributes.Resolution("r", "r", 300, 300))
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build()
-        val lay = TestLayoutCallback(); adapter.onLayout(null, attrs, null, lay, null)
-        assertTrue("layout selesai", lay.finished); assertEquals(1, lay.info?.pageCount)
-        val f = File.createTempFile("kartu", ".pdf")
-        ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_WRITE).use { pfd ->
-            val w = TestWriteCallback(); adapter.onWrite(arrayOf(android.print.PageRange.ALL_PAGES), pfd, null, w)
-            assertNull("tulis gagal: ${w.failed}", w.failed); assertTrue(w.finished)
+    // ---------- Cetak: penempatan dan ukuran fisik di halaman ----------
+    // Penulisan PDF sungguhan tidak bisa diuji di simulator (PdfDocument tidak didukung Robolectric), jadi yang diuji adalah
+    // penggambaran kartu pada kanvas halaman A4 dalam titik PDF: ukuran fisik dan posisinya.
+    @Test fun cardIsDrawnAtPhysicalSizeCentredNearTheTopOfAnA4Page() {
+        val a4w = CardSpec.mmToPoints(210f).toInt(); val a4h = CardSpec.mmToPoints(297f).toInt()
+        for (s in shapes) {
+            val bmp = QrCardRenderer.render(ctx, s, false, "Kamar mandi", "AB3DK9QR")
+            val page = Bitmap.createBitmap(a4w, a4h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(page); canvas.drawColor(Color.WHITE)
+            CardPrintAdapter.drawCardOnPage(canvas, a4w.toFloat(), bmp, s)
+            var minX = Int.MAX_VALUE; var minY = Int.MAX_VALUE; var maxX = -1; var maxY = -1
+            for (y in 0 until a4h) for (x in 0 until a4w) if (page.getPixel(x, y) != Color.WHITE) { minX = minOf(minX, x); minY = minOf(minY, y); maxX = maxOf(maxX, x); maxY = maxOf(maxY, y) }
+            val wPt = CardSpec.mmToPoints(CardSpec.widthMm(s)); val hPt = CardSpec.mmToPoints(CardSpec.heightMm(s))
+            val (ex, ey) = CardSpec.placement(a4w.toFloat(), s)
+            assertEquals("lebar kartu $s (titik)", wPt, (maxX - minX + 1).toFloat(), 3f)
+            assertEquals("tinggi kartu $s (titik)", hPt, (maxY - minY + 1).toFloat(), 3f)
+            assertEquals("kiri $s", ex, minX.toFloat(), 3f); assertEquals("atas $s", ey, minY.toFloat(), 3f)
+            // 85,6 mm harus tepat 242,6 titik di halaman, bukan diregangkan memenuhi halaman
+            if (s == CardShape.LANDSCAPE) assertEquals(242.6f, (maxX - minX + 1).toFloat(), 3f)
+            assertTrue("kartu tidak boleh melebihi halaman", maxX < a4w && maxY < a4h)
         }
-        val head = f.readBytes().take(5).map { it.toInt().toChar() }.joinToString("")
-        assertEquals("%PDF-", head); assertTrue("PDF berisi gambar (ukuran > 5 KB)", f.length() > 5_000)
-        System.getProperty("shot.dir")?.let { d -> f.copyTo(File(d, "kartu_uji.pdf"), overwrite = true) }
     }
 
     // ---------- Alur layar ----------
