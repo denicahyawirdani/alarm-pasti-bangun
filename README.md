@@ -4,6 +4,13 @@ Aplikasi alarm Android yang memastikan kamu benar-benar bangun. Setelah berbunyi
 
 Tampilannya bergaya pixel lofi: kamar kecil dengan kucing, jam weker, pemutar piringan hitam, dan jendela yang mengikuti jam dan cuaca.
 
+Dukung pengembangan Pasti Bangun! ☕
+
+Terima kasih sudah menggunakan aplikasi ini. Jika aplikasi ini membantu kamu bangun tepat waktu, kamu bisa memberikan dukungan seikhlasnya untuk membantu pengembangan fitur baru, pilihan musik alarm, dan pengalaman yang lebih baik.
+
+Setiap dukungan sangat berarti. Terima kasih! ❤️
+https://saweria.co/denicahya
+
 > **Status:** versi awal (0.3.x), dibuat untuk dipakai pribadi (APK, bukan Play Store). Logikanya diuji otomatis, tapi **belum diuji menyeluruh di HP sungguhan**. Jangan jadikan ini satu-satunya alarm sebelum kamu mengujinya sendiri. Lihat [Batasan yang jujur](#batasan-yang-jujur).
 
 ## Fitur
