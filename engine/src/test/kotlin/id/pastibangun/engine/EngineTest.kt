@@ -84,6 +84,23 @@ class RingSessionTest {
         assertEquals(setOf(TaskType.MATH, TaskType.SHAKE, TaskType.QR), seen)
     }
 
+    @Test fun fixedOneUsesTheTaskTheUserPicked() {
+        val tasks = listOf(TaskSpec(TaskType.MATH, 3), TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
+        for ((i, t) in tasks.withIndex()) {
+            val a = alarm(tasks = tasks, mode = TaskMode.FIXED_ONE).copy(fixedIndex = i)
+            repeat(20) { seed ->
+                val s = RingSession(a, Random(seed))
+                assertEquals(listOf(t.type), s.plan.map { it.type }, "fixedIndex=$i seed=$seed")
+            }
+        }
+    }
+
+    @Test fun fixedIndexOutOfRangeFallsBackSafely() {
+        val tasks = listOf(TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
+        assertEquals(listOf(TaskType.QR), RingSession(alarm(tasks = tasks, mode = TaskMode.FIXED_ONE).copy(fixedIndex = 99)).plan.map { it.type })
+        assertEquals(listOf(TaskType.SHAKE), RingSession(alarm(tasks = tasks, mode = TaskMode.FIXED_ONE).copy(fixedIndex = -5)).plan.map { it.type })
+    }
+
     @Test fun fixedOneUsesFirst() {
         val tasks = listOf(TaskSpec(TaskType.SHAKE, 30), TaskSpec(TaskType.QR, 1))
         val s = RingSession(alarm(tasks = tasks, mode = TaskMode.FIXED_ONE))

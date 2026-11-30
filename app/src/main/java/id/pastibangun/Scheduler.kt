@@ -39,9 +39,8 @@ object Scheduler {
             c, REQ_ALARM, Intent(c, AlarmReceiver::class.java).putExtra(EXTRA_ALARM_ID, alarm.id), mutable()
         )
         val show = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), pi)
-        }
+        // setAlarmClock tidak membutuhkan izin alarm tepat waktu, jadi selalu dipanggil.
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), pi)
 
         // Pengingat baterai: 30 menit sebelum jam tidur (= Alarm berikutnya dikurangi durasi tidur).
         val remindMs = atMs - (Store.sleepHours(c) * 60L + 30L) * 60_000L

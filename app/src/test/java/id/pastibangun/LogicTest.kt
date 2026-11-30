@@ -1,0 +1,188 @@
+package id.pastibangun
+
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import id.pastibangun.engine.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.DayOfWeek
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Menguji logika nyata aplikasi (bukan tampilan): penyimpanan, penjadwalan, penerima alarm, layanan Dering, dan editor. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
+class LogicTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before fun setUp() { UiFlags.animate = false; Store.saveAlarms(ctx, emptyList()); RingController.session = null; RingController.ui.value = null }
+    @After fun tearDown() { UiFlags.animate = true; RingController.session = null }
+
+    private fun inTwoMinutes(): LocalDateTime = LocalDateTime.now().plusMinutes(2).withSecond(0).withNano(0)
+    private fun alarmAt(t: LocalDateTime, id: Long = 1, days: Set<DayOfWeek> = emptySet(), tasks: List<TaskSpec> = listOf(TaskSpec(TaskType.MATH, 2, 1))) =
+        Alarm(id, t.hour, t.minute, days = days, tasks = tasks)
+
+    // ---------- Penyimpanan ----------
+    @Test fun storeRoundTripKeepsEveryField() {
+        val a = Alarm(
+            id = 42, hour = 5, minute = 30, days = setOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY), label = "Uji", enabled = false, toneId = "klakson",
+            vibrate = false, flash = false, snooze = SnoozeRules(7, 4, true),
+            tasks = listOf(TaskSpec(TaskType.MATH, 4, 3), TaskSpec(TaskType.SHAKE, 50), TaskSpec(TaskType.QR, 1)),
+            taskMode = TaskMode.FIXED_ONE, fixedIndex = 2, backupTask = TaskSpec(TaskType.MATH, 12, 3), taskTimeLimitMinutes = 9, escalation = false,
+        )
+        Store.upsert(ctx, a)
+        assertEquals(a, Store.get(ctx, 42))
+    }
+
+    @Test fun storeUpsertReplacesAndDeleteRemoves() {
+        Store.upsert(ctx, Alarm(1, 6, 0)); Store.upsert(ctx, Alarm(1, 7, 0)); Store.upsert(ctx, Alarm(2, 8, 0))
+        assertEquals(listOf(7, 8), Store.alarms(ctx).map { it.hour })
+        Store.delete(ctx, 1); assertEquals(listOf(2L), Store.alarms(ctx).map { it.id })
+    }
+
+    // ---------- Penjadwalan ----------
+    @Test fun rescheduleSetsAnAlarmClockAtTheNextTrigger() {
+        val at = inTwoMinutes(); Store.upsert(ctx, alarmAt(at))
+        Scheduler.reschedule(ctx)
+        val sched = shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm
+        assertNotNull("alarm harus terjadwal", sched)
+        assertEquals(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), sched!!.triggerAtMs)
+    }
+
+    @Test fun rescheduleStillWorksWhenExactAlarmPermissionIsDenied() {
+        shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setCanScheduleExactAlarms(false)
+        Store.upsert(ctx, alarmAt(inTwoMinutes()))
+        Scheduler.reschedule(ctx)
+        assertNotNull("setAlarmClock tidak butuh izin alarm tepat", shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm)
+    }
+
+    @Test fun disabledAlarmIsNotScheduled() {
+        Store.upsert(ctx, alarmAt(inTwoMinutes()).copy(enabled = false))
+        Scheduler.reschedule(ctx)
+        assertNull(shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm)
+    }
+
+    @Test fun earliestAlarmWins() {
+        val soon = inTwoMinutes(); val later = soon.plusHours(3)
+        Store.upsert(ctx, alarmAt(later, id = 1)); Store.upsert(ctx, alarmAt(soon, id = 2))
+        Scheduler.reschedule(ctx)
+        val sched = shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm!!
+        assertEquals(soon.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), sched.triggerAtMs)
+    }
+
+    // ---------- Penerima alarm ----------
+    @Test fun receiverStartsRingServiceAndDisablesOneShotAlarm() {
+        Store.upsert(ctx, alarmAt(inTwoMinutes(), id = 7))
+        AlarmReceiver().onReceive(ctx, Intent().putExtra(Scheduler.EXTRA_ALARM_ID, 7L))
+        val started = shadowOf(ctx as android.app.Application).nextStartedService
+        assertNotNull("layanan Dering harus dimulai", started)
+        assertEquals(RingService::class.java.name, started.component!!.className)
+        assertEquals(7L, started.getLongExtra(RingService.EXTRA_ID, -1))
+        assertFalse("alarm sekali jalan harus mati setelah berbunyi", Store.get(ctx, 7)!!.enabled)
+    }
+
+    @Test fun receiverKeepsRepeatingAlarmEnabled() {
+        Store.upsert(ctx, alarmAt(inTwoMinutes(), id = 8, days = setOf(DayOfWeek.values()[LocalDateTime.now().dayOfWeek.value - 1])))
+        AlarmReceiver().onReceive(ctx, Intent().putExtra(Scheduler.EXTRA_ALARM_ID, 8L))
+        assertTrue(Store.get(ctx, 8)!!.enabled)
+    }
+
+    @Test fun receiverIgnoresUnknownAlarmWithoutCrashing() {
+        AlarmReceiver().onReceive(ctx, Intent().putExtra(Scheduler.EXTRA_ALARM_ID, 12345L))
+        assertNull(shadowOf(ctx as android.app.Application).nextStartedService)
+    }
+
+    // ---------- Layanan Dering ----------
+    private fun startRing(a: Alarm): RingService {
+        Store.upsert(ctx, a)
+        return Robolectric.buildService(RingService::class.java, RingService.startIntent(ctx, a.id, false)).create().startCommand(0, 1).get()
+    }
+
+    @Test fun ringServicePublishesStateAndCompletesOnLastTask() {
+        startRing(alarmAt(inTwoMinutes(), tasks = listOf(TaskSpec(TaskType.MATH, 1, 1))))
+        val u = RingController.ui.value
+        assertNotNull(u); assertEquals(RingState.RINGING, u!!.state)
+        assertEquals(1L, Store.activeRing(ctx))
+        RingController.taskDone(0, false)
+        assertEquals(RingState.DONE, RingController.ui.value!!.state)
+        assertEquals("sesi aktif harus dibersihkan", -1L, Store.activeRing(ctx))
+        assertNull(RingController.session)
+    }
+
+    @Test fun duplicateTaskCompletionIsIgnored() {
+        startRing(alarmAt(inTwoMinutes(), tasks = listOf(TaskSpec(TaskType.QR, 1), TaskSpec(TaskType.SHAKE, 10), TaskSpec(TaskType.STEPS, 10))).copy(taskMode = TaskMode.ALL_IN_ORDER))
+        repeat(5) { RingController.taskDone(0, false) }           // QR terbaca 5 kali berturut-turut
+        assertEquals("hanya satu tugas yang maju", 1, RingController.session!!.taskIndex)
+        RingController.taskDone(0, false)                          // indeks lama: ditolak
+        assertEquals(1, RingController.session!!.taskIndex)
+        RingController.taskDone(5, false)                          // indeks tak dikenal: ditolak
+        assertEquals(1, RingController.session!!.taskIndex)
+        assertEquals(RingState.RINGING, RingController.session!!.state)
+    }
+
+    @Test fun snoozeIsLimitedAndNewRingStartsFresh() {
+        startRing(alarmAt(inTwoMinutes()).copy(snooze = SnoozeRules(5, 1, false)))
+        assertEquals(SnoozeResult.Started, RingController.snooze(false))
+        assertEquals(RingState.SNOOZED, RingController.session!!.state)
+        assertEquals(SnoozeResult.NotRinging, RingController.snooze(false))
+        // Dering kedua tidak boleh mewarisi keadaan DONE dari Dering sebelumnya
+        RingController.session!!.let { RingController.useBackup(); RingController.taskDone(0, true) }
+        startRing(alarmAt(inTwoMinutes(), id = 2))
+        assertEquals(RingState.RINGING, RingController.ui.value!!.state)
+    }
+
+    @Test fun backupTaskEndsTheRing() {
+        startRing(alarmAt(inTwoMinutes(), tasks = listOf(TaskSpec(TaskType.QR, 1))))
+        RingController.useBackup()
+        assertTrue(RingController.ui.value!!.usingBackup)
+        RingController.taskDone(RingController.session!!.taskIndex, true)
+        assertEquals(RingState.DONE, RingController.ui.value!!.state)
+    }
+
+    @Test fun switchIsLockedForTheRingingAlarmOnly() {
+        startRing(alarmAt(inTwoMinutes(), id = 5))
+        assertTrue(RingController.isRingingAlarm(5)); assertFalse(RingController.isRingingAlarm(6))
+    }
+
+    @Test fun soundSessionRefusesToStartDuringRing() {
+        startRing(alarmAt(inTwoMinutes()))
+        assertFalse(MusicController.start(ctx))
+    }
+
+    // ---------- Editor: memilih tugas tetap (ujung ke ujung) ----------
+    @Test fun editorLetsMePickWhichTaskIsTheFixedOne() {
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Alarm", substring = false).performClick()            // tombol tambah Alarm
+        rule.waitForIdle()
+        rule.onNodeWithText("+ Goyang HP").performScrollTo().performClick()       // tugas kedua: goyang
+        rule.onNodeWithText("Satu tetap (pilih sendiri)").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Pakai tugas ini").performScrollTo().performClick()   // pilih tugas ke-2, bukan yang pertama
+        rule.onNodeWithText("Simpan").performScrollTo().performClick()
+        rule.waitForIdle()
+        val saved = Store.alarms(ctx).single()
+        assertEquals(TaskMode.FIXED_ONE, saved.taskMode)
+        assertEquals(listOf(TaskType.MATH, TaskType.SHAKE), saved.tasks.map { it.type })
+        assertEquals("tugas yang dipilih harus tersimpan", 1, saved.fixedIndex)
+        assertEquals(listOf(TaskType.SHAKE), RingSession(saved).plan.map { it.type })
+    }
+}

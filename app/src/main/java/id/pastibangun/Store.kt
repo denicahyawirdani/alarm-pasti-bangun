@@ -101,7 +101,7 @@ object Store {
         .put("vib", a.vibrate).put("flash", a.flash)
         .put("sn", JSONObject().put("d", a.snooze.durationMinutes).put("max", a.snooze.maxCount).put("fx", a.snooze.requiresEffort))
         .put("tasks", JSONArray(a.tasks.map { taskToJson(it) }))
-        .put("mode", a.taskMode.name).put("backup", taskToJson(a.backupTask))
+        .put("mode", a.taskMode.name).put("fixed", a.fixedIndex).put("backup", taskToJson(a.backupTask))
         .put("limit", a.taskTimeLimitMinutes).put("esc", a.escalation)
 
     private fun taskToJson(t: TaskSpec) = JSONObject().put("t", t.type.name).put("a", t.amount).put("d", t.difficulty)
@@ -116,7 +116,7 @@ object Store {
             label = o.optString("label"), enabled = o.optBoolean("on", true), toneId = o.optString("tone", "sirene"),
             vibrate = o.optBoolean("vib", true), flash = o.optBoolean("flash", true),
             snooze = SnoozeRules(sn.getInt("d"), sn.getInt("max"), sn.optBoolean("fx", false)),
-            tasks = tasks, taskMode = TaskMode.valueOf(o.getString("mode")),
+            tasks = tasks, taskMode = TaskMode.valueOf(o.getString("mode")), fixedIndex = o.optInt("fixed", 0),
             backupTask = taskFromJson(o.getJSONObject("backup")),
             taskTimeLimitMinutes = o.optInt("limit", 5), escalation = o.optBoolean("esc", true),
         )

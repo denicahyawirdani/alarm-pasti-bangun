@@ -44,9 +44,12 @@ object LofiSynth {
 
     fun file(c: Context, id: String): File {
         val f = File(c.filesDir, "lofi_v1_$id.wav")
-        if (!f.exists() || f.length() < 10_000) {
-            val spec = specs.first { it.track.id == id }
-            f.writeBytes(Tones.wav(render(spec)))
+        synchronized(this) {
+            if (!f.exists() || f.length() < 10_000) {
+                val spec = specs.first { it.track.id == id }
+                val tmp = File(c.filesDir, "lofi_${id}.tmp")
+                tmp.writeBytes(Tones.wav(render(spec))); tmp.renameTo(f)
+            }
         }
         return f
     }

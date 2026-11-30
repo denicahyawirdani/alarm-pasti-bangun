@@ -29,6 +29,8 @@ data class Alarm(
     val snooze: SnoozeRules = SnoozeRules(),
     val tasks: List<TaskSpec> = listOf(TaskSpec(TaskType.MATH, 3, 2)),
     val taskMode: TaskMode = TaskMode.RANDOM_ONE,
+    /** Untuk mode FIXED_ONE: indeks tugas di [tasks] yang dipakai (dipilih pengguna). */
+    val fixedIndex: Int = 0,
     /** Tugas Cadangan: selalu berbasis layar (soal matematika). */
     val backupTask: TaskSpec = TaskSpec(TaskType.MATH, 10, 2),
     /** Batas Waktu Tugas Bangun dalam menit; 0 = tanpa batas. */

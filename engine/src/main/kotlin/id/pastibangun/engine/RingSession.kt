@@ -98,7 +98,7 @@ class RingSession(
             val tasks = alarm.tasks.ifEmpty { listOf(alarm.backupTask) }
             return when (alarm.taskMode) {
                 TaskMode.RANDOM_ONE -> listOf(tasks[random.nextInt(tasks.size)])
-                TaskMode.FIXED_ONE -> listOf(tasks.first())
+                TaskMode.FIXED_ONE -> listOf(tasks[alarm.fixedIndex.coerceIn(0, tasks.size - 1)])
                 TaskMode.ALL_IN_ORDER -> tasks
             }
         }

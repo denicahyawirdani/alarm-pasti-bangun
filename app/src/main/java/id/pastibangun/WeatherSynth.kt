@@ -21,7 +21,8 @@ fun weatherDesc(t: WeatherType) = when (t) {
 
 /** Suara cuaca orisinal yang disintesis di perangkat. Setiap berkas dibuat bisa diulang tanpa putus (loop). */
 object WeatherSynth {
-    private const val SR = 22050
+    const val RATE = 22050
+    private const val SR = RATE
     private const val SECS = 45
     private const val XFADE = SR * 3
     const val LOOP_MS = SECS * 1000L
@@ -30,8 +31,19 @@ object WeatherSynth {
 
     fun file(c: Context, t: WeatherType): File {
         val f = File(c.filesDir, "weather_v1_${t.name.lowercase()}.wav")
-        if (!f.exists() || f.length() < 10_000) f.writeBytes(Tones.wav(render(t)))
+        synchronized(this) {
+            if (!f.exists() || f.length() < 10_000) {
+                val tmp = File(c.filesDir, "weather_${t.name.lowercase()}.tmp")
+                tmp.writeBytes(Tones.wav(render(t))); tmp.renameTo(f)
+            }
+        }
         return f
+    }
+
+    /** Data PCM 16-bit mono 22,05 kHz untuk AudioTrack (loop tanpa jeda). */
+    fun pcm(c: Context, t: WeatherType): ShortArray {
+        val b = file(c, t).readBytes()
+        return ShortArray((b.size - 44) / 2) { ((b[44 + 2 * it].toInt() and 255) or (b[45 + 2 * it].toInt() shl 8)).toShort() }
     }
 
     private fun render(type: WeatherType): ShortArray {

@@ -65,7 +65,11 @@ object Tones {
 
     private fun file(c: Context, id: String): File {
         val f = File(c.cacheDir, "tone_$id.wav")
-        if (!f.exists() || f.length() < 1000) f.writeBytes(wav(synth(id)))
+        synchronized(this) {
+            if (!f.exists() || f.length() < 1000) {
+                val tmp = File(c.cacheDir, "tone_$id.tmp"); tmp.writeBytes(wav(synth(id))); tmp.renameTo(f)
+            }
+        }
         return f
     }
 

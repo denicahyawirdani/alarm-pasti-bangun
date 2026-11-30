@@ -45,7 +45,11 @@ fun MusicBar(onOpen: () -> Unit) {
         }
         Box(
             Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (playing) C.Amber else Color(0x478D829F))
-                .clickable { MusicController.toggle(ctx) }, contentAlignment = Alignment.Center
+                .clickable {
+                    if (!playing && !Store.sleepMusicOn(ctx) && Store.weatherMode(ctx) == id.pastibangun.engine.WeatherMode.OFF)
+                        android.widget.Toast.makeText(ctx, "Nyalakan musik atau pilih cuaca dulu di tab Tidur", android.widget.Toast.LENGTH_SHORT).show()
+                    else MusicController.toggle(ctx)
+                }, contentAlignment = Alignment.Center
         ) { PixelIcon(if (playing) "pause" else "play", 16.dp, if (playing) Color(0xFF2A1D05) else C.Cream) }
     }
 }
@@ -79,17 +83,18 @@ fun MusicScreen() {
             val t = Store.UserTrack(name, uri.toString())
             user = (user.filter { it.uri != t.uri } + t).also { Store.saveUserTracks(ctx, it) }
             selected = (selected + "u:${t.uri}").also { Store.setMusicSelected(ctx, it) }
+            MusicController.reload()
         }
     }
 
     fun toggleSel(id: String) {
         val n = if (id in selected) selected - id else selected + id
-        if (n.isNotEmpty()) { selected = n; Store.setMusicSelected(ctx, n) }
+        if (n.isNotEmpty()) { selected = n; Store.setMusicSelected(ctx, n); MusicController.reload() }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         T("Suara tidur", 22)
-        T("Musik lofi dan suara cuaca, bisa berjalan bersama. Opsional: tidak menyala sendiri, dan berhenti otomatis begitu Alarm berbunyi.", 13, C.Lav)
+        T("Musik dan suara cuaca, bisa berjalan bersama. Opsional: tidak menyala sendiri, dan berhenti otomatis begitu Alarm berbunyi.", 13, C.Lav)
         Box(Modifier.clip(RoundedCornerShape(14.dp))) {
             // pilihan cuaca langsung terlihat sebagai pratinjau sebelum diputar
             PixelScene(SceneLayout.BANNER, ring = false, weatherOverride = if (!playing && wMode == WeatherMode.PICK) wType else null)
@@ -115,8 +120,8 @@ fun MusicScreen() {
         Panel(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PixelIcon("music", 16.dp, C.Amber); Spacer(Modifier.width(10.dp))
-                T("Musik lofi", 16, modifier = Modifier.weight(1f))
-                PSwitch(musicOn) { musicOn = it; Store.setSleepMusicOn(ctx, it) }
+                T("Musik", 16, modifier = Modifier.weight(1f))
+                PSwitch(musicOn) { musicOn = it; Store.setSleepMusicOn(ctx, it); MusicController.reload() }
             }
         }
 
@@ -124,16 +129,16 @@ fun MusicScreen() {
             T("Cuaca", 14, C.Lav)
             Spacer(Modifier.height(6.dp))
             FlowRowCompat {
-                Chip("Mati", on = wMode == WeatherMode.OFF) { wMode = WeatherMode.OFF; Store.setWeatherMode(ctx, wMode) }
-                Chip("Pilih sendiri", on = wMode == WeatherMode.PICK) { wMode = WeatherMode.PICK; Store.setWeatherMode(ctx, wMode) }
-                Chip("Acak", on = wMode == WeatherMode.RANDOM) { wMode = WeatherMode.RANDOM; Store.setWeatherMode(ctx, wMode) }
+                Chip("Mati", on = wMode == WeatherMode.OFF) { wMode = WeatherMode.OFF; Store.setWeatherMode(ctx, wMode); MusicController.reload() }
+                Chip("Pilih sendiri", on = wMode == WeatherMode.PICK) { wMode = WeatherMode.PICK; Store.setWeatherMode(ctx, wMode); MusicController.reload() }
+                Chip("Acak", on = wMode == WeatherMode.RANDOM) { wMode = WeatherMode.RANDOM; Store.setWeatherMode(ctx, wMode); MusicController.reload() }
             }
             if (wMode == WeatherMode.PICK) {
                 Spacer(Modifier.height(10.dp))
                 WeatherType.values().forEach { wt ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (wt == wType) Color(0x2EFBBF24) else Color.Transparent)
-                            .clickable { wType = wt; Store.setWeatherType(ctx, wt) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                            .clickable { wType = wt; Store.setWeatherType(ctx, wt); MusicController.reload() }.padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PixelIcon(weatherIcon(wt), 20.dp, if (wt == wType) C.Amber else C.Lav); Spacer(Modifier.width(12.dp))
@@ -145,7 +150,7 @@ fun MusicScreen() {
                 Spacer(Modifier.height(10.dp))
                 T("Cuaca dipilih acak setiap kali diputar.", 13, C.Cream)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T("Ganti cuaca tiap 20 menit", 14, modifier = Modifier.weight(1f)); PSwitch(wReroll) { wReroll = it; Store.setWeatherReroll(ctx, it) }
+                    T("Ganti cuaca tiap 20 menit", 14, modifier = Modifier.weight(1f)); PSwitch(wReroll) { wReroll = it; Store.setWeatherReroll(ctx, it); MusicController.reload() }
                 }
             }
             if (wMode != WeatherMode.OFF) {
@@ -193,7 +198,7 @@ fun MusicScreen() {
             T("Timer tidur", 14, C.Lav)
             FlowRowCompat {
                 SleepMusic.TIMER_OPTIONS_MIN.forEach { m ->
-                    Chip(if (m == 0) "Tanpa batas" else "$m mnt", on = timer == m) { timer = m; Store.setMusicTimerMin(ctx, m) }
+                    Chip(if (m == 0) "Tanpa batas" else "$m mnt", on = timer == m) { timer = m; Store.setMusicTimerMin(ctx, m); MusicController.reload() }
                 }
             }
             T("Volume memudar pelan selama 1 menit terakhir, lalu berhenti sendiri.", 12, C.Lav, modifier = Modifier.padding(top = 8.dp))
@@ -215,6 +220,7 @@ fun MusicScreen() {
                     PixelIcon("trash", 16.dp, C.Rose, Modifier.clickable {
                         user = user.filter { it.uri != ut.uri }.also { Store.saveUserTracks(ctx, it) }
                         val n = selected - id; if (n.isNotEmpty()) { selected = n; Store.setMusicSelected(ctx, n) }
+                        MusicController.reload()
                     }.padding(8.dp))
                 }
             }

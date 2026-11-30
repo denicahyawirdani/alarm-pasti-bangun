@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
@@ -50,6 +52,8 @@ object MusicController {
     }
 
     fun stop() { service?.stopPlayback() }
+    /** Dipanggil UI setiap pengaturan berubah supaya langsung berlaku tanpa menghentikan dan memutar ulang. */
+    fun reload() { service?.reload() }
     fun next() { service?.skip() }
     fun toggle(c: Context) { if (playing.value) stop() else start(c) }
     fun stopForAlarm() { service?.stopPlayback(); playing.value = false; musicActive.value = false; weather.value = null }
@@ -80,7 +84,9 @@ class MusicService : Service() {
     private lateinit var audio: AudioManager
 
     // ---- cuaca ----
-    private var wPlayer: MediaPlayer? = null
+    private var wTrack: AudioTrack? = null
+    private var wFrames = 1
+    private var lastTimerMin = -1
     private var wType: WeatherType? = null
     private var wMode = WeatherMode.OFF
     private var wReroll = true
@@ -111,8 +117,11 @@ class MusicService : Service() {
                 if (p >= 2f) { wTransStart = -1; wGain = 1f }
             }
             val wv = SleepMusic.volumeAt(Store.weatherVolume(this@MusicService), elapsed, timerMs) * wGain
-            runCatching { wPlayer?.setVolume(wv, wv) }
-            wPlayer?.let { mp -> runCatching { if (mp.isPlaying) { MusicController.weatherPosMs = mp.currentPosition.toLong(); MusicController.weatherPosStamp = SystemClock.elapsedRealtime() } } }
+            runCatching { wTrack?.setVolume(wv) }
+            wTrack?.let { tr -> runCatching {
+                val frames = (tr.playbackHeadPosition.toLong() and 0xFFFFFFFFL) % wFrames
+                MusicController.weatherPosMs = frames * 1000L / WeatherSynth.RATE; MusicController.weatherPosStamp = SystemClock.elapsedRealtime()
+            } }
             MusicController.remainingMs.value = if (timerMs > 0) timerMs - elapsed else -1L
             handler.postDelayed(this, TICK_MS)
         }
@@ -137,11 +146,9 @@ class MusicService : Service() {
         musicOn = Store.sleepMusicOn(this)
         wMode = Store.weatherMode(this); wReroll = Store.weatherReroll(this)
         if (!musicOn && wMode == WeatherMode.OFF) { stopPlayback(); return }   // tidak ada yang diputar
-        val sel = Store.musicSelected(this)
-        val defs = LofiSynth.tracks.filter { it.id in sel }.map { Def(it.id, it.name) }
-        val users = Store.userTracks(this).filter { "u:${it.uri}" in sel }.map { User(it.name, it.uri) }
-        playlist = (defs + users).ifEmpty { LofiSynth.tracks.map { Def(it.id, it.name) } }
-        timerMs = Store.musicTimerMin(this) * 60_000L
+        playlist = buildPlaylist()
+        lastTimerMin = Store.musicTimerMin(this)
+        timerMs = lastTimerMin * 60_000L
         startMs = SystemClock.elapsedRealtime()
         index = 0
         running = true
@@ -192,38 +199,97 @@ class MusicService : Service() {
         play(index)
     }
 
-    // ---- cuaca (berulang tanpa henti) ----
+    // ---- cuaca (berulang tanpa henti, tanpa jeda) ----
     private fun startWeather(type: WeatherType) {
         wType = type
         MusicController.weatherPosMs = -1L
         wRollMs = SystemClock.elapsedRealtime()
         MusicController.weather.value = type
-        updateTitle(playlist.getOrNull(index)?.takeIf { musicOn }?.name ?: "")
+        updateTitle(playlist.getOrNull(index)?.takeIf { musicOn && player != null }?.name ?: "")
         val token = ++wToken
         Thread {
-            val path = runCatching { WeatherSynth.file(this, type).absolutePath }.getOrNull()
-            handler.post {
-                if (!running || token != wToken || path == null) return@post
-                runCatching { wPlayer?.release() }
-                runCatching {
-                    val mp = MediaPlayer()
-                    mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    mp.setDataSource(path); mp.isLooping = true
-                    mp.prepare()
-                    val v = SleepMusic.volumeAt(Store.weatherVolume(this), SystemClock.elapsedRealtime() - startMs, timerMs) * wGain
-                    mp.setVolume(v, v); mp.start()
-                    wPlayer = mp
-                }
-            }
+            val pcm = runCatching { WeatherSynth.pcm(this, type) }.getOrNull()
+            handler.post { if (running && token == wToken && pcm != null) playWeather(pcm) }
         }.start()
+    }
+
+    private fun playWeather(pcm: ShortArray) {
+        releaseWeatherTrack()
+        runCatching {
+            val tr = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(WeatherSynth.RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
+            tr.write(pcm, 0, pcm.size)
+            tr.setLoopPoints(0, pcm.size, -1)          // loop tanpa jeda
+            val v = SleepMusic.volumeAt(Store.weatherVolume(this), SystemClock.elapsedRealtime() - startMs, timerMs) * wGain
+            tr.setVolume(v); tr.play()
+            wFrames = pcm.size.coerceAtLeast(1); wTrack = tr
+        }
+    }
+
+    private fun releaseWeatherTrack() {
+        runCatching { wTrack?.stop() }; runCatching { wTrack?.release() }; wTrack = null
+    }
+
+    private fun stopWeather() {
+        wToken++; releaseWeatherTrack(); wType = null; wTransStart = -1; wPending = null; wGain = 1f
+        MusicController.weather.value = null; MusicController.weatherPosMs = -1L
+    }
+
+    private fun buildPlaylist(): List<Source> {
+        val sel = Store.musicSelected(this)
+        val defs = LofiSynth.tracks.filter { it.id in sel }.map { Def(it.id, it.name) }
+        val users = Store.userTracks(this).filter { "u:${it.uri}" in sel }.map { User(it.name, it.uri) }
+        return (defs + users).ifEmpty { LofiSynth.tracks.map { Def(it.id, it.name) } }
+    }
+
+    /** Terapkan pengaturan terbaru langsung ke sesi yang sedang berjalan. */
+    fun reload() {
+        if (!running) return
+        val now = SystemClock.elapsedRealtime()
+        // timer: berubah berarti dihitung ulang dari sekarang
+        val tm = Store.musicTimerMin(this)
+        if (tm != lastTimerMin) { lastTimerMin = tm; timerMs = tm * 60_000L; startMs = now }
+        wReroll = Store.weatherReroll(this)
+        // musik
+        val newMusic = Store.sleepMusicOn(this)
+        if (!newMusic && musicOn) {
+            musicOn = false; loadToken++
+            runCatching { player?.stop() }; runCatching { player?.release() }; player = null
+            MusicController.musicActive.value = false
+        } else if (newMusic) {
+            val list = buildPlaylist()
+            val curName = playlist.getOrNull(index)?.name
+            playlist = list
+            if (!musicOn) { musicOn = true; MusicController.musicActive.value = true; index = 0; play(0) }
+            else index = list.indexOfFirst { it.name == curName }.coerceAtLeast(0)
+        }
+        // cuaca
+        val newMode = Store.weatherMode(this)
+        val modeChanged = newMode != wMode
+        wMode = newMode
+        if (newMode == WeatherMode.OFF) { if (wType != null) stopWeather() }
+        else {
+            val picked = Store.weatherType(this)
+            val target = when {
+                newMode == WeatherMode.PICK -> picked
+                wType == null || modeChanged -> SleepWeather.pickRandom(rnd, wType)
+                else -> wType!!
+            }
+            if (wType == null) { wGain = 1f; startWeather(target) }
+            else if (target != wType && wTransStart < 0) { wTransStart = now; wPending = target }
+            else if (target != wType) wPending = target
+        }
+        if (!musicOn && wMode == WeatherMode.OFF) { stopPlayback(); return }
+        updateTitle(if (musicOn) playlist.getOrNull(index)?.name ?: "" else "")
     }
 
     fun stopPlayback() {
         running = false
         handler.removeCallbacks(tick)
         runCatching { player?.stop() }; runCatching { player?.release() }; player = null
-        runCatching { wPlayer?.stop() }; runCatching { wPlayer?.release() }; wPlayer = null
-        wType = null; wTransStart = -1; wPending = null; wGain = 1f
+        stopWeather()
         focus?.let { audio.abandonAudioFocusRequest(it) }
         MusicController.playing.value = false
         MusicController.musicActive.value = false
@@ -259,7 +325,7 @@ class MusicService : Service() {
     override fun onDestroy() {
         running = false; handler.removeCallbacksAndMessages(null)
         runCatching { player?.release() }; player = null
-        runCatching { wPlayer?.release() }; wPlayer = null
+        releaseWeatherTrack()
         MusicController.playing.value = false; MusicController.musicActive.value = false; MusicController.weather.value = null
         if (MusicController.service === this) MusicController.service = null
         super.onDestroy()
