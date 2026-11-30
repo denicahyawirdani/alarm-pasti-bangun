@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -47,7 +46,7 @@ class LogicTest {
             id = 42, hour = 5, minute = 30, days = setOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY), label = "Uji", enabled = false, toneId = "klakson",
             vibrate = false, flash = false, snooze = SnoozeRules(7, 4, true),
             tasks = listOf(TaskSpec(TaskType.MATH, 4, 3), TaskSpec(TaskType.SHAKE, 50), TaskSpec(TaskType.QR, 1)),
-            taskMode = TaskMode.FIXED_ONE, fixedIndex = 2, backupTask = TaskSpec(TaskType.MATH, 12, 3), taskTimeLimitMinutes = 9, escalation = false,
+            taskMode = TaskMode.PICK_ONE, backupTask = TaskSpec(TaskType.MATH, 12, 3), taskTimeLimitMinutes = 9, escalation = false,
         )
         Store.upsert(ctx, a)
         assertEquals(a, Store.get(ctx, 42))

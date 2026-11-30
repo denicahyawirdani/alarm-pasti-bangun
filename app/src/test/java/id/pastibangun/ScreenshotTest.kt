@@ -186,16 +186,24 @@ class ScreenshotTest {
     }
 
     private fun assertWeatherStaysInWindow(layout: SceneLayout, win: IntArray, type: id.pastibangun.engine.WeatherType, t: Long) {
-        val w = androidx.compose.runtime.mutableStateOf<id.pastibangun.engine.WeatherType?>(null)
         UiFlags.frozenT = t
-        rule.setContent { PastiBangunTheme { PixelScene(layout, ring = false, weatherOverride = w.value) } }
-        rule.waitForIdle(); val a = snap()
-        w.value = type; rule.waitForIdle(); val b = snap()
-        val sc = a.width / layout.w.toFloat()
+        // Dua adegan identik ditumpuk dalam satu gambar: atas tanpa cuaca, bawah dengan cuaca.
+        rule.setContent {
+            PastiBangunTheme {
+                androidx.compose.foundation.layout.Column {
+                    PixelScene(layout, ring = false)
+                    PixelScene(layout, ring = false, weatherOverride = type)
+                }
+            }
+        }
+        rule.waitForIdle()
+        val img = snap()
+        val sc = img.width / layout.w.toFloat()
+        val sceneH = (img.width * layout.h.toFloat() / layout.w).toInt()
         val x0 = ((win[0] - 3) * sc).toInt(); val y0 = ((win[1] - 3) * sc).toInt()
         val x1 = ((win[0] + win[2] + 3) * sc).toInt(); val y1 = ((win[1] + win[3] + 3) * sc).toInt()
         var outside = 0; var inside = 0
-        for (y in 0 until a.height) for (x in 0 until a.width) if (a.getPixel(x, y) != b.getPixel(x, y)) {
+        for (y in 0 until sceneH - 1) for (x in 0 until img.width) if (img.getPixel(x, y) != img.getPixel(x, y + sceneH)) {
             if (x in x0 until x1 && y in y0 until y1) inside++ else outside++
         }
         UiFlags.frozenT = 0
