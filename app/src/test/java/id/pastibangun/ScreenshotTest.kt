@@ -287,4 +287,17 @@ class ScreenshotTest {
     @Test fun bannerWallClean18() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 18.5f, null)
     @Test fun bannerWallClean22() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 22f, null)
     @Test fun bannerWallCleanStorm() = assertWallStaysClean(SceneLayout.BANNER, bannerWall, 22f, id.pastibangun.engine.WeatherType.STORM)
+
+    @Test fun roomAndBannerByDay() {
+        rule.setContent {
+            PastiBangunTheme {
+                androidx.compose.foundation.layout.Column {
+                    PixelScene(SceneLayout.ROOM, ring = false, fixedT = 44 * 900L, fixedHour = 13f)
+                    PixelScene(SceneLayout.BANNER, ring = false, fixedT = 44 * 900L, fixedHour = 13f)
+                    PixelScene(SceneLayout.ROOM, ring = false, fixedT = 3000, fixedHour = 13f, weatherOverride = id.pastibangun.engine.WeatherType.RAIN)
+                }
+            }
+        }
+        rule.waitForIdle(); shot("day_views")
+    }
 }

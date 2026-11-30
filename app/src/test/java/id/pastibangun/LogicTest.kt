@@ -298,4 +298,14 @@ class LogicTest {
         assertFalse("Dering harus menghentikan suara tidur", MusicController.playing.value)
         assertNull(MusicController.weather.value)
     }
+
+    // ---------- Kredit sesuai lisensi ----------
+    @Test fun settingsShowsTheAttributionRequiredByTheLicense() {
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Pengaturan").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Based on Pasti Bangun by denicahyawirdani").performScrollTo()
+        rule.onNodeWithText("github.com/denicahyawirdani/alarm-pasti-bangun").performScrollTo()
+        rule.onNodeWithText("Pasti Bangun v", substring = true).performScrollTo()   // nomor versi tampil
+    }
 }

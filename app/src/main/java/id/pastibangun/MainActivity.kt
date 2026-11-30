@@ -503,6 +503,14 @@ private fun SettingsScreen(permTick: Int) {
             T("Notifikasi muncul 30 menit sebelum jam tidur (Alarm berikutnya dikurangi durasi tidur) kalau baterai di bawah 30%.", 12, C.Lav)
         }
         Panel(Modifier.fillMaxWidth()) {
+            val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
+            T("Tentang", 14, C.Lav)
+            T("Pasti Bangun v$ver", 17, modifier = Modifier.padding(top = 6.dp))
+            T("Based on Pasti Bangun by denicahyawirdani", 13, C.Amber, modifier = Modifier.padding(top = 6.dp))
+            T("github.com/denicahyawirdani/alarm-pasti-bangun", 12, C.Cream, modifier = Modifier.padding(top = 2.dp))
+            T("Lisensi: MIT dengan syarat atribusi. Aplikasi atau kode turunan wajib mencantumkan kredit ini.", 12, C.Lav, modifier = Modifier.padding(top = 6.dp))
+        }
+        Panel(Modifier.fillMaxWidth()) {
             T("Batas yang jujur", 14, C.Lav)
             T("Dering tidak bisa dicegah kalau HP dimatikan, baterai habis, atau aplikasi di-force stop lewat Pengaturan sistem.", 13)
         }

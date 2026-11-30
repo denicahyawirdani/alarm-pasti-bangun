@@ -103,3 +103,16 @@ Tes ini berjalan di simulator, bukan di perangkat sungguhan.
 ## Spesifikasi
 
 Spesifikasi awalnya ada di [issue #1](https://github.com/denicahyawirdani/alarm-pasti-bangun/issues/1). Fitur yang ditambahkan sesudahnya (suara tidur, cuaca, pilihan tugas saat dering, tugas saat Jeda) belum tercermin di issue itu.
+
+## Lisensi dan atribusi
+
+Kode ini memakai **MIT dengan syarat atribusi** (lihat [`LICENSE`](LICENSE)). Kamu boleh memakai, mengubah, dan membagikannya, termasuk untuk membuat aplikasi sendiri, dengan syarat **kredit berikut wajib dicantumkan** di tempat yang terlihat oleh pengguna (layar "Tentang" aplikasi turunan dan README atau halaman tokonya):
+
+```
+Based on Pasti Bangun by denicahyawirdani
+https://github.com/denicahyawirdani/alarm-pasti-bangun
+```
+
+Kredit tidak boleh dihapus atau disembunyikan. Aplikasi ini sendiri menampilkannya di Pengaturan, bagian "Tentang".
+
+> Catatan: ini bukan nasihat hukum. Syarat atribusi tambahan membuat lisensi ini bukan MIT murni, sehingga GitHub akan menampilkannya sebagai lisensi khusus. Kalau butuh kepastian hukum, konsultasikan dengan ahli.
