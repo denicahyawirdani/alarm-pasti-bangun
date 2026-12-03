@@ -51,6 +51,12 @@ Mencoba alarm tanpa risiko: ada tombol **Batalkan uji coba** sekali ketuk. Uji c
 
 Lagu lofi terkenal berhak cipta sehingga tidak disertakan. Aplikasi ini juga tidak mengklaim frekuensi tertentu membuat tidur.
 
+### Hemat baterai di latar belakang
+Saat aplikasi ditutup atau di latar belakang dan tidak ada Dering atau suara tidur, aplikasi **tidak menjalankan pekerjaan berkala apa pun**: hanya dua alarm terjadwal milik sistem, tanpa wake lock dan tanpa layanan.
+- Semua loop di layar (jam Beranda, hitung mundur Jeda, animasi adegan) dan sensor tugas **hanya berjalan selagi layar terlihat** dan berhenti total begitu aplikasi ke latar belakang. Ini dijaga tes, termasuk tes yang memindai kode agar pola loop yang menyisakan pekerjaan di latar tidak muncul lagi.
+- **Suara tidur** memakai pengatur waktu 1 kali per detik (250 ms hanya saat transisi cuaca) dan tidak membaca pengaturan berulang-ulang.
+- **Penjaga alarm:** bila suara tidur menyala, HP tidak sedang dicas, dan baterai turun ke **20% atau kurang**, suara dihentikan dan muncul pemberitahuan, supaya HP tidak mati sebelum alarm berbunyi. Bila baterai sudah serendah itu saat dinyalakan, suara tidak dinyalakan. Pilihan timer "Tanpa batas" tetap ada.
+
 ### Lainnya
 Pengingat baterai (30 menit sebelum jam tidur bila baterai di bawah 30%), panduan izin Android, antarmuka Bahasa Indonesia.
 
@@ -105,6 +111,7 @@ Tes ini berjalan di simulator, bukan di perangkat sungguhan.
 - **Belum diuji menyeluruh di HP sungguhan.** Yang terbukti baru logika dan tampilan di simulator. Suara, getar, senter, kamera, sensor, serta perilaku saat layar mati atau aplikasi dimatikan sistem belum teruji.
 - Dering **tidak bisa dicegah** bila HP dimatikan, baterai habis, atau aplikasi di-*force stop* lewat Pengaturan sistem. Beberapa pabrikan (Xiaomi, Oppo, Samsung, dll.) mematikan aplikasi latar belakang secara agresif walau izin baterai sudah diberikan.
 - Hanya Android. iOS dan web tidak mungkin menjamin perilaku "tidak bisa dimatikan".
+- **Penghematan baterai belum diukur di HP.** Perbaikannya berdasarkan audit kode dan diuji di simulator (loop berhenti di latar, sensor dilepas, penjaga baterai), tetapi konsumsi baterai sebenarnya tidak bisa diukur di sana. Bila masih terasa boros, lihat Pengaturan > Baterai > Penggunaan baterai > Pasti Bangun (layar menyala, latar belakang, atau layanan latar depan) dan laporkan angkanya.
 - **Pencetakan kartu belum teruji sungguhan.** Penempatan dan ukuran kartu di halaman A4 diuji (85,6 mm tepat 242,6 titik PDF), dan QR di kartu diuji terbaca oleh pemindai ZXing termasuk setelah dikecilkan. Tapi penulisan PDF oleh Android tidak bisa diuji di simulator, dan membaca QR dari kertas cetakan dengan kamera HP pada cahaya redup belum teruji. Cetak satu kartu dan coba pindai dulu.
 - Lagu dan suara cuaca bawaan disintesis dan hanya diperiksa secara angka (durasi, tidak terpotong, ada suara); enak atau tidaknya di telinga belum dinilai oleh siapa pun selain pemiliknya.
 - APK dirilis dengan kunci debug, hanya untuk pemakaian pribadi.
