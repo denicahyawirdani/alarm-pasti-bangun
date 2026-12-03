@@ -379,16 +379,37 @@ class LogicTest {
     // ---------- Loop dan sensor hanya selagi layar terlihat ----------
     private fun pump(ms: Int) { repeat(ms / 20) { Thread.sleep(20); idle() } }
 
+    private fun background() = rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)   // aplikasi ke latar belakang
+    private fun foreground() = rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+
     @Test fun aLoopInsideWhileStartedStopsInTheBackgroundAndResumesInTheForeground() {
         var ticks = 0L
+        rule.mainClock.autoAdvance = false
         rule.setContent { WhileStarted { while (true) { ticks++; kotlinx.coroutines.delay(20) } } }
-        pump(500); assertTrue("berjalan saat terlihat ($ticks)", ticks > 5)
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)   // aplikasi ke latar belakang
-        pump(200); val frozen = ticks
-        pump(700)
+        rule.mainClock.advanceTimeBy(500); assertTrue("berjalan saat terlihat ($ticks)", ticks > 5)
+        background()
+        rule.mainClock.advanceTimeBy(200); val frozen = ticks
+        rule.mainClock.advanceTimeBy(5_000)
         assertTrue("harus berhenti total di latar belakang (naik ${ticks - frozen})", ticks - frozen <= 1)
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        pump(500); assertTrue("hidup lagi saat kembali (${ticks - frozen})", ticks - frozen > 5)
+        foreground()
+        rule.mainClock.advanceTimeBy(500); assertTrue("hidup lagi saat kembali (${ticks - frozen})", ticks - frozen > 5)
+    }
+
+    /** Loop jam di Beranda yang SEBENARNYA: dulu tetap berdetak tiap detik walau aplikasi sudah di latar belakang. */
+    @Test fun theRealHomeClockLoopStopsWhenTheAppGoesToTheBackground() {
+        UiFlags.animate = true
+        rule.mainClock.autoAdvance = false
+        rule.setContent { PastiBangunTheme { App() } }
+        rule.mainClock.advanceTimeBy(3_500)
+        assertTrue("jam Beranda berdetak saat terlihat (${UiFlags.clockTicks})", UiFlags.clockTicks >= 3)
+        background()
+        rule.mainClock.advanceTimeBy(1_500); val frozen = UiFlags.clockTicks; val frames = UiFlags.frameTicks
+        rule.mainClock.advanceTimeBy(30_000)       // setengah menit di latar belakang
+        assertTrue("jam harus berhenti di latar belakang (naik ${UiFlags.clockTicks - frozen} detak)", UiFlags.clockTicks - frozen <= 1)
+        assertTrue("animasi adegan juga berhenti (naik ${UiFlags.frameTicks - frames} frame)", UiFlags.frameTicks - frames <= 2)
+        foreground()
+        rule.mainClock.advanceTimeBy(3_500)
+        assertTrue("hidup lagi saat kembali", UiFlags.clockTicks - frozen >= 3)
     }
 
     @Test fun noLaunchedEffectInTheAppRunsAnEndlessLoopOutsideWhileStarted() {
@@ -396,16 +417,16 @@ class LogicTest {
         val root = listOf(File("src/main/java"), File("app/src/main/java")).first { it.exists() }
         val offenders = root.walkTopDown().filter { it.extension == "kt" }.flatMap { f ->
             val lines = f.readLines()
-            lines.indices.filter { lines[it].contains("LaunchedEffect") && lines.subList(it, minOf(it + 4, lines.size)).any { l -> l.contains("while (true)") } }
+            fun code(l: String) = l.trim().let { !(it.startsWith("*") || it.startsWith("//") || it.startsWith("/*")) }
+            lines.indices.filter { code(lines[it]) && lines[it].contains("LaunchedEffect") && lines.subList(it, minOf(it + 4, lines.size)).any { l -> code(l) && l.contains("while (true)") } }
                 .map { "${f.name}:${it + 1}" }
         }.toList()
         assertTrue("loop tanpa henti di LaunchedEffect (jalan di latar belakang): $offenders", offenders.isEmpty())
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun listenerCount(sm: android.hardware.SensorManager): Int {
         val sh = shadowOf(sm); val f = sh.javaClass.getDeclaredField("listeners").apply { isAccessible = true }
-        return (f.get(sh) as Collection<*>).size
+        val coll = f.get(sh)!!; return (coll.javaClass.getMethod("size").invoke(coll) as Int)   // struktur Guava milik simulator
     }
 
     @Test fun motionSensorIsOnlyRegisteredWhileTheScreenIsVisible() {
@@ -414,10 +435,8 @@ class LogicTest {
         rule.setContent { PastiBangunTheme { ShakeTask(30) {} } }
         rule.waitForIdle()
         assertEquals("terdaftar saat terlihat", 1, listenerCount(sm))
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        idle(); assertEquals("harus dilepas di latar belakang", 0, listenerCount(sm))
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        idle(); assertEquals("terdaftar lagi saat kembali", 1, listenerCount(sm))
+        background(); idle(); assertEquals("harus dilepas di latar belakang", 0, listenerCount(sm))
+        foreground(); idle(); assertEquals("terdaftar lagi saat kembali", 1, listenerCount(sm))
     }
 }
 
