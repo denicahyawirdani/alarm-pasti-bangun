@@ -426,7 +426,10 @@ class LogicTest {
 
     private fun listenerCount(sm: android.hardware.SensorManager): Int {
         val sh = shadowOf(sm); val f = sh.javaClass.getDeclaredField("listeners").apply { isAccessible = true }
-        val coll = f.get(sh)!!; return (coll.javaClass.getMethod("size").invoke(coll) as Int)   // struktur Guava milik simulator
+        val coll = f.get(sh)!!
+        // struktur Guava milik simulator: panggil lewat antarmuka publik Multimap (kelas implementasinya tidak publik)
+        val multimap = Class.forName("com.google.common.collect.Multimap", true, coll.javaClass.classLoader)
+        return multimap.getMethod("size").invoke(coll) as Int
     }
 
     @Test fun motionSensorIsOnlyRegisteredWhileTheScreenIsVisible() {
