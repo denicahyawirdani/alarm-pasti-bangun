@@ -9,6 +9,11 @@ object SleepMusic {
     const val SLEEP_FRIENDLY_MAX = 0.40f
     const val FADE_MS = 60_000L
 
+    /** Pengatur waktu layanan suara tidur: pelan (1 dtk) biasanya, cepat (250 ms) hanya saat transisi cuaca agar mulus. */
+    const val TICK_SLOW_MS = 1_000L
+    const val TICK_FAST_MS = 250L
+    fun tickIntervalMs(crossfading: Boolean) = if (crossfading) TICK_FAST_MS else TICK_SLOW_MS
+
     /** Pilihan timer dalam menit; 0 = tanpa batas (sampai Alarm berbunyi atau dihentikan). */
     val TIMER_OPTIONS_MIN = listOf(15, 30, 60, 90, 0)
     const val DEFAULT_TIMER_MIN = 30

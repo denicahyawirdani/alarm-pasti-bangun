@@ -10,6 +10,8 @@ object TestState {
         MusicController.title.value = ""
         MusicController.remainingMs.value = -1L
         MusicController.weatherPosMs = -1L
+        MusicController.notice.value = null
+        UiFlags.clockTicks = 0L; UiFlags.frameTicks = 0L
         RingController.session = null
         RingController.ui.value = null
         RingController.test = false

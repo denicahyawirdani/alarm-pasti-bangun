@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Dimatikan hanya oleh tes tangkapan layar agar tampilan bisa dianggap diam. */
-object UiFlags { @Volatile var animate = true; @Volatile var frozenT = 0L }
+object UiFlags { @Volatile var animate = true; @Volatile var frozenT = 0L; @Volatile var clockTicks = 0L; @Volatile var frameTicks = 0L }
 
 enum class SceneLayout(val w: Int, val h: Int) { ROOM(96, 64), FULL(72, 156), BANNER(96, 30) }
 
@@ -341,9 +341,9 @@ fun PixelScene(layout: SceneLayout, ring: Boolean, modifier: Modifier = Modifier
     val music by MusicController.musicActive.collectAsState()
     val live by MusicController.weather.collectAsState()
     val weather = live ?: weatherOverride
-    if (UiFlags.animate) LaunchedEffect(Unit) {
+    if (UiFlags.animate) WhileStarted {
         var last = 0L
-        while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now } }
+        while (true) androidx.compose.runtime.withFrameMillis { now -> if (now - last >= 60) { last = now; t = now; UiFlags.frameTicks++ } }
     }
     Canvas(modifier.fillMaxWidth().aspectRatio(layout.w / layout.h.toFloat())) {
         val s = size.width / layout.w

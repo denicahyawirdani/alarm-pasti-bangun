@@ -61,6 +61,7 @@ fun MusicScreen() {
     val title by MusicController.title.collectAsState()
     val remaining by MusicController.remainingMs.collectAsState()
     val musicActive by MusicController.musicActive.collectAsState()
+    val notice by MusicController.notice.collectAsState()
     var musicOn by remember { mutableStateOf(Store.sleepMusicOn(ctx)) }
     var wMode by remember { mutableStateOf(Store.weatherMode(ctx)) }
     var wType by remember { mutableStateOf(Store.weatherType(ctx)) }
@@ -115,6 +116,7 @@ fun MusicScreen() {
             T(if (playing) "Memutar: $title" else "Belum diputar", 14, if (playing) C.Amber else C.Lav)
             if (playing) T(if (remaining >= 0) "Berhenti dalam ${mmss(remaining)}" else "Tanpa timer", 13, C.Lav)
             msg?.let { T(it, 13, C.Rose) }
+            notice?.let { T(it, 13, C.Amber, modifier = Modifier.padding(top = 4.dp)) }
         }
 
         Panel(Modifier.fillMaxWidth()) {

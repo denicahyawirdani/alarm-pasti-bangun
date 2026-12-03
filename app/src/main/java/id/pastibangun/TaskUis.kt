@@ -25,6 +25,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.pastibangun.engine.MathChallenge
 import id.pastibangun.engine.TaskSpec
 import id.pastibangun.engine.TaskType
@@ -89,7 +92,8 @@ fun ShakeTask(amount: Int, onDone: () -> Unit) {
     var fired by remember { mutableStateOf(false) }
     val sm = remember { ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val acc = remember { sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }
-    DisposableEffect(Unit) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
         var last = 0L
         val l = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
@@ -99,8 +103,14 @@ fun ShakeTask(amount: Int, onDone: () -> Unit) {
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
-        acc?.let { sm.registerListener(l, it, SensorManager.SENSOR_DELAY_GAME) }
-        onDispose { sm.unregisterListener(l) }
+        // Sensor hanya aktif selagi layar terlihat; dilepas begitu aplikasi ke latar belakang atau layar mati.
+        var on = false
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START && !on) { acc?.let { sm.registerListener(l, it, SensorManager.SENSOR_DELAY_GAME); on = true } }
+            else if (e == Lifecycle.Event.ON_STOP && on) { sm.unregisterListener(l); on = false }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); sm.unregisterListener(l) }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         T("Goyangkan HP kuat-kuat", 15)
@@ -119,13 +129,19 @@ fun StepsTask(amount: Int, onDone: () -> Unit) {
     val doneState by rememberUpdatedState(onDone)
     val sm = remember { ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val det = remember { sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) }
-    DisposableEffect(granted) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(granted, owner) {
         val l = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) { if (fired) return; steps++; if (steps >= amount) { fired = true; doneState() } }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
-        if (granted && det != null) sm.registerListener(l, det, SensorManager.SENSOR_DELAY_FASTEST)
-        onDispose { sm.unregisterListener(l) }
+        var on = false
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START && !on && granted && det != null) { sm.registerListener(l, det, SensorManager.SENSOR_DELAY_FASTEST); on = true }
+            else if (e == Lifecycle.Event.ON_STOP && on) { sm.unregisterListener(l); on = false }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); sm.unregisterListener(l) }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         T("Berjalanlah sampai tercapai", 15)

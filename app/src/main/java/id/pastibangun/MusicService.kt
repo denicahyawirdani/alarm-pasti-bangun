@@ -4,8 +4,11 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -21,6 +24,8 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import android.os.BatteryManager
+import id.pastibangun.engine.SleepGuard
 import id.pastibangun.engine.SleepMusic
 import id.pastibangun.engine.SleepWeather
 import id.pastibangun.engine.WeatherMode
@@ -39,6 +44,8 @@ object MusicController {
     val title = MutableStateFlow("")
     /** Sisa waktu timer; -1 = tanpa timer. */
     val remainingMs = MutableStateFlow(-1L)
+    /** Pesan untuk pengguna dari layanan (mis. dihentikan karena baterai rendah). Null = tidak ada. */
+    val notice = MutableStateFlow<String?>(null)
     /** Posisi putar loop cuaca (ms) dan waktu pengambilannya; dipakai adegan agar kilat tepat dengan guntur. -1 = belum ada. */
     @Volatile var weatherPosMs = -1L
     @Volatile var weatherPosStamp = 0L
@@ -64,7 +71,6 @@ class MusicService : Service() {
         const val ACTION_PLAY = "pb.music.play"
         const val ACTION_STOP = "pb.music.stop"
         private const val NOTIF_ID = 77
-        private const val TICK_MS = 250L
     }
 
     private sealed interface Source { val name: String }
@@ -82,6 +88,20 @@ class MusicService : Service() {
     private var focus: AudioFocusRequest? = null
     private var loadToken = 0
     private lateinit var audio: AudioManager
+
+    // Volume disimpan di sini dan hanya diperbarui saat pengaturan berubah, bukan dibaca ulang tiap putaran.
+    @Volatile internal var musicVol = SleepMusic.RECOMMENDED_VOLUME
+    @Volatile internal var weatherVol = id.pastibangun.engine.SleepWeather.RECOMMENDED_VOLUME
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "musicVol") musicVol = Store.musicVolume(this)
+        if (key == "wVol") weatherVol = Store.weatherVolume(this)
+    }
+
+    // Penjaga alarm: berhenti bila baterai rendah dan tidak dicas. Digerakkan oleh peristiwa sistem, bukan polling.
+    private var batteryReceiverOn = false
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { if (running) checkBattery(i, atStart = false) }
+    }
 
     // ---- cuaca ----
     private var wTrack: AudioTrack? = null
@@ -103,7 +123,7 @@ class MusicService : Service() {
             val now = SystemClock.elapsedRealtime()
             val elapsed = now - startMs
             if (SleepMusic.isFinished(elapsed, timerMs)) { stopPlayback(); return }
-            val mv = SleepMusic.volumeAt(Store.musicVolume(this@MusicService), elapsed, timerMs)
+            val mv = SleepMusic.volumeAt(musicVol, elapsed, timerMs)
             runCatching { player?.setVolume(mv, mv) }
 
             // pergantian cuaca acak: turun pelan, ganti, naik pelan
@@ -116,18 +136,23 @@ class MusicService : Service() {
                 wGain = SleepWeather.crossfadeGain(p)
                 if (p >= 2f) { wTransStart = -1; wGain = 1f }
             }
-            val wv = SleepMusic.volumeAt(Store.weatherVolume(this@MusicService), elapsed, timerMs) * wGain
+            val wv = SleepMusic.volumeAt(weatherVol, elapsed, timerMs) * wGain
             runCatching { wTrack?.setVolume(wv) }
             wTrack?.let { tr -> runCatching {
                 val frames = (tr.playbackHeadPosition.toLong() and 0xFFFFFFFFL) % wFrames
                 MusicController.weatherPosMs = frames * 1000L / WeatherSynth.RATE; MusicController.weatherPosStamp = SystemClock.elapsedRealtime()
             } }
             MusicController.remainingMs.value = if (timerMs > 0) timerMs - elapsed else -1L
-            handler.postDelayed(this, TICK_MS)
+            // pelan (1 dtk) biasanya; cepat (250 ms) hanya selama transisi cuaca supaya pemudarannya mulus
+            handler.postDelayed(this, SleepMusic.tickIntervalMs(wTransStart >= 0))
         }
     }
 
-    override fun onCreate() { super.onCreate(); MusicController.service = this; audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    override fun onCreate() {
+        super.onCreate(); MusicController.service = this; audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        musicVol = Store.musicVolume(this); weatherVol = Store.weatherVolume(this)
+        Store.registerListener(this, prefListener)
+    }
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -146,6 +171,11 @@ class MusicService : Service() {
         musicOn = Store.sleepMusicOn(this)
         wMode = Store.weatherMode(this); wReroll = Store.weatherReroll(this)
         if (!musicOn && wMode == WeatherMode.OFF) { stopPlayback(); return }   // tidak ada yang diputar
+        MusicController.notice.value = null
+        // Baterai sudah rendah dan tidak dicas: jangan dinyalakan sama sekali (alarm lebih penting dari suara tidur).
+        val sticky = androidx.core.content.ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        batteryReceiverOn = true
+        if (checkBattery(sticky, atStart = true)) return
         playlist = buildPlaylist()
         lastTimerMin = Store.musicTimerMin(this)
         timerMs = lastTimerMin * 60_000L
@@ -180,7 +210,7 @@ class MusicService : Service() {
 
     private fun startPlayer(src: Source, path: String?) {
         runCatching { player?.release() }
-        val v = SleepMusic.volumeAt(Store.musicVolume(this), SystemClock.elapsedRealtime() - startMs, timerMs)
+        val v = SleepMusic.volumeAt(musicVol, SystemClock.elapsedRealtime() - startMs, timerMs)
         val ok = runCatching {
             val mp = MediaPlayer()
             mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -222,7 +252,7 @@ class MusicService : Service() {
                 .setBufferSizeInBytes(pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
             tr.write(pcm, 0, pcm.size)
             tr.setLoopPoints(0, pcm.size, -1)          // loop tanpa jeda
-            val v = SleepMusic.volumeAt(Store.weatherVolume(this), SystemClock.elapsedRealtime() - startMs, timerMs) * wGain
+            val v = SleepMusic.volumeAt(weatherVol, SystemClock.elapsedRealtime() - startMs, timerMs) * wGain
             tr.setVolume(v); tr.play()
             wFrames = pcm.size.coerceAtLeast(1); wTrack = tr
         }
@@ -287,6 +317,7 @@ class MusicService : Service() {
 
     fun stopPlayback() {
         running = false
+        stopBatteryWatch()
         handler.removeCallbacks(tick)
         runCatching { player?.stop() }; runCatching { player?.release() }; player = null
         stopWeather()
@@ -298,6 +329,29 @@ class MusicService : Service() {
         MusicController.remainingMs.value = -1L
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun stopBatteryWatch() {
+        if (batteryReceiverOn) { runCatching { unregisterReceiver(batteryReceiver) }; batteryReceiverOn = false }
+    }
+
+    /** True bila suara tidur dihentikan (atau dicegah menyala) karena baterai rendah dan tidak dicas. */
+    private fun checkBattery(i: Intent?, atStart: Boolean): Boolean {
+        val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val status = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val charging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val pct = SleepGuard.percent(level, scale)
+        if (!SleepGuard.shouldStop(pct, charging)) return false
+        val msg = if (atStart) SleepGuard.blockedMessage(pct) else SleepGuard.stoppedMessage(pct)
+        MusicController.notice.value = msg
+        Scheduler.channel(this, "battery", "Pengingat baterai", NotificationManager.IMPORTANCE_DEFAULT)
+        getSystemService(NotificationManager::class.java).notify(9, NotificationCompat.Builder(this, "battery")
+            .setSmallIcon(R.drawable.ic_notif_alarm).setContentTitle("Suara tidur dihentikan").setContentText(msg)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(msg)).setAutoCancel(true).build())
+        stopPlayback()
+        return true
     }
 
     private fun requestFocus() {
@@ -324,6 +378,7 @@ class MusicService : Service() {
 
     override fun onDestroy() {
         running = false; handler.removeCallbacksAndMessages(null)
+        stopBatteryWatch(); Store.unregisterListener(this, prefListener)
         runCatching { player?.release() }; player = null
         releaseWeatherTrack()
         MusicController.playing.value = false; MusicController.musicActive.value = false; MusicController.weather.value = null

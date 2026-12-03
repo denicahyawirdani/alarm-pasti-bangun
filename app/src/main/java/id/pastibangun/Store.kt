@@ -11,6 +11,10 @@ data class QrCode(val name: String, val value: String)
 object Store {
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("pb", Context.MODE_PRIVATE)
 
+    /** Pendengar perubahan pengaturan, supaya layanan latar tidak perlu membaca pengaturan berulang-ulang. */
+    fun registerListener(c: Context, l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = prefs(c).registerOnSharedPreferenceChangeListener(l)
+    fun unregisterListener(c: Context, l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = prefs(c).unregisterOnSharedPreferenceChangeListener(l)
+
     // ---- Alarm ----
     fun alarms(c: Context): List<Alarm> {
         val raw = prefs(c).getString("alarms", null) ?: return emptyList()

@@ -308,4 +308,115 @@ class LogicTest {
         rule.onNodeWithText("github.com/denicahyawirdani/alarm-pasti-bangun").performScrollTo()
         rule.onNodeWithText("Pasti Bangun v", substring = true).performScrollTo()   // nomor versi tampil
     }
+
+    // ---------- Hemat baterai di latar belakang ----------
+    private fun battery(level: Int, charging: Boolean = false) = Intent(Intent.ACTION_BATTERY_CHANGED)
+        .putExtra(android.os.BatteryManager.EXTRA_LEVEL, level).putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+        .putExtra(android.os.BatteryManager.EXTRA_STATUS, if (charging) android.os.BatteryManager.BATTERY_STATUS_CHARGING else android.os.BatteryManager.BATTERY_STATUS_DISCHARGING)
+        .putExtra(android.os.BatteryManager.EXTRA_PLUGGED, if (charging) android.os.BatteryManager.BATTERY_PLUGGED_AC else 0)
+
+    @Suppress("DEPRECATION") private fun stickyBattery(i: Intent) = ctx.sendStickyBroadcast(i)
+    private fun weatherOnly() { Store.setSleepMusicOn(ctx, false); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.RAIN) }
+    private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+
+    @Test fun lowBatteryAtStartPreventsTheSoundFromStartingAtAll() {
+        stickyBattery(battery(15)); weatherOnly()
+        startSound()
+        assertFalse(MusicController.playing.value); assertNull(MusicController.weather.value)
+        val n = MusicController.notice.value!!
+        assertTrue(n, n.contains("tidak dinyalakan") && n.contains("15%") && n.contains("alarm tetap berbunyi"))
+    }
+
+    @Test fun batteryDroppingToTheThresholdWhilePlayingStopsTheSound() {
+        stickyBattery(battery(80)); weatherOnly()
+        startSound(); assertTrue(MusicController.playing.value)
+        ctx.sendBroadcast(battery(20)); idle()
+        assertFalse("harus berhenti pada 20%", MusicController.playing.value)
+        val n = MusicController.notice.value!!; assertTrue(n, n.contains("dihentikan") && n.contains("20%"))
+    }
+
+    @Test fun batteryJustAboveTheThresholdKeepsPlaying() {
+        stickyBattery(battery(80)); weatherOnly(); startSound()
+        ctx.sendBroadcast(battery(21)); idle()
+        assertTrue(MusicController.playing.value); assertNull(MusicController.notice.value)
+    }
+
+    @Test fun chargingKeepsTheSoundPlayingEvenAtVeryLowBattery() {
+        stickyBattery(battery(80)); weatherOnly(); startSound()
+        ctx.sendBroadcast(battery(5, charging = true)); idle()
+        assertTrue("dicas: tidak perlu berhenti", MusicController.playing.value)
+    }
+
+    @Test fun lowBatteryStopMusicAndWeatherTogether() {
+        stickyBattery(battery(60)); Store.setSleepMusicOn(ctx, true); Store.setWeatherMode(ctx, WeatherMode.PICK); Store.setWeatherType(ctx, WeatherType.STORM)
+        startSound(); assertTrue(MusicController.musicActive.value); assertEquals(WeatherType.STORM, MusicController.weather.value)
+        ctx.sendBroadcast(battery(18)); idle()
+        assertFalse(MusicController.playing.value); assertFalse(MusicController.musicActive.value); assertNull(MusicController.weather.value)
+    }
+
+    @Test fun theBatteryGuardNeverTouchesTheAlarm() {
+        Store.upsert(ctx, alarmAt(inTwoMinutes()))
+        stickyBattery(battery(60)); weatherOnly(); startSound()
+        ctx.sendBroadcast(battery(10)); idle()
+        assertFalse(MusicController.playing.value)
+        Scheduler.reschedule(ctx)
+        assertNotNull("alarm tetap terjadwal", shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm)
+    }
+
+    @Test fun unknownBatteryLevelNeverStopsTheSound() {
+        weatherOnly(); startSound()
+        ctx.sendBroadcast(Intent(Intent.ACTION_BATTERY_CHANGED)); idle()
+        assertTrue(MusicController.playing.value)
+    }
+
+    @Test fun volumesAreCachedAndUpdatedOnlyWhenSettingsChange() {
+        weatherOnly(); val svc = startSound()
+        Store.setMusicVolume(ctx, 0.4f); Store.setWeatherVolume(ctx, 0.6f); idle()
+        assertEquals(0.4f, svc.musicVol, 0.0001f); assertEquals(0.6f, svc.weatherVol, 0.0001f)
+    }
+
+    // ---------- Loop dan sensor hanya selagi layar terlihat ----------
+    private fun pump(ms: Int) { repeat(ms / 20) { Thread.sleep(20); idle() } }
+
+    @Test fun aLoopInsideWhileStartedStopsInTheBackgroundAndResumesInTheForeground() {
+        var ticks = 0L
+        rule.setContent { WhileStarted { while (true) { ticks++; kotlinx.coroutines.delay(20) } } }
+        pump(500); assertTrue("berjalan saat terlihat ($ticks)", ticks > 5)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)   // aplikasi ke latar belakang
+        pump(200); val frozen = ticks
+        pump(700)
+        assertTrue("harus berhenti total di latar belakang (naik ${ticks - frozen})", ticks - frozen <= 1)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        pump(500); assertTrue("hidup lagi saat kembali (${ticks - frozen})", ticks - frozen > 5)
+    }
+
+    @Test fun noLaunchedEffectInTheAppRunsAnEndlessLoopOutsideWhileStarted() {
+        // Penjaga regresi: coroutine `LaunchedEffect { while (true) ... }` tetap jalan di latar belakang. Pakai WhileStarted.
+        val root = listOf(File("src/main/java"), File("app/src/main/java")).first { it.exists() }
+        val offenders = root.walkTopDown().filter { it.extension == "kt" }.flatMap { f ->
+            val lines = f.readLines()
+            lines.indices.filter { lines[it].contains("LaunchedEffect") && lines.subList(it, minOf(it + 4, lines.size)).any { l -> l.contains("while (true)") } }
+                .map { "${f.name}:${it + 1}" }
+        }.toList()
+        assertTrue("loop tanpa henti di LaunchedEffect (jalan di latar belakang): $offenders", offenders.isEmpty())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun listenerCount(sm: android.hardware.SensorManager): Int {
+        val sh = shadowOf(sm); val f = sh.javaClass.getDeclaredField("listeners").apply { isAccessible = true }
+        return (f.get(sh) as Collection<*>).size
+    }
+
+    @Test fun motionSensorIsOnlyRegisteredWhileTheScreenIsVisible() {
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+        shadowOf(sm).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_ACCELEROMETER))
+        rule.setContent { PastiBangunTheme { ShakeTask(30) {} } }
+        rule.waitForIdle()
+        assertEquals("terdaftar saat terlihat", 1, listenerCount(sm))
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        idle(); assertEquals("harus dilepas di latar belakang", 0, listenerCount(sm))
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        idle(); assertEquals("terdaftar lagi saat kembali", 1, listenerCount(sm))
+    }
 }
+

@@ -439,3 +439,53 @@ class QrCardTest {
 
     @Test fun rejectsNonPng() { assertFailsWith<IllegalArgumentException> { PngMeta.insertPhys(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9), 12000) } }
 }
+
+class SleepGuardTest {
+    @Test fun stopsWhenLowAndOnBattery() {
+        assertTrue(SleepGuard.shouldStop(20, charging = false))
+        assertTrue(SleepGuard.shouldStop(19, charging = false))
+        assertTrue(SleepGuard.shouldStop(1, charging = false))
+        assertTrue(SleepGuard.shouldStop(0, charging = false))
+    }
+
+    @Test fun keepsPlayingAboveTheThreshold() {
+        assertFalse(SleepGuard.shouldStop(21, charging = false))
+        assertFalse(SleepGuard.shouldStop(80, charging = false))
+        assertFalse(SleepGuard.shouldStop(100, charging = false))
+    }
+
+    @Test fun neverStopsWhileCharging() {
+        for (p in listOf(0, 5, 20, 50)) assertFalse(SleepGuard.shouldStop(p, charging = true), "dicas pada $p%")
+    }
+
+    @Test fun unknownLevelNeverStopsAnything() {
+        assertFalse(SleepGuard.shouldStop(-1, charging = false))
+        assertEquals(-1, SleepGuard.percent(-1, 100)); assertEquals(-1, SleepGuard.percent(50, 0))
+    }
+
+    @Test fun percentIsComputedFromLevelAndScale() {
+        assertEquals(18, SleepGuard.percent(18, 100)); assertEquals(50, SleepGuard.percent(1, 2)); assertEquals(100, SleepGuard.percent(300, 100))
+    }
+
+    @Test fun messagesNameThePercentAndTheReason() {
+        assertTrue(SleepGuard.stoppedMessage(18).contains("18%")); assertTrue(SleepGuard.stoppedMessage(18).contains("alarm tetap berbunyi"))
+        assertTrue(SleepGuard.blockedMessage(15).contains("tidak dinyalakan")); assertTrue(SleepGuard.blockedMessage(15).contains("15%"))
+    }
+
+    @Test fun thresholdIsTwentyPercent() = assertEquals(20, SleepGuard.LOW_BATTERY_PERCENT)
+
+    @Test fun backgroundTimerIsSlowExceptDuringCrossfade() {
+        assertEquals(1_000L, SleepMusic.tickIntervalMs(crossfading = false))
+        assertEquals(250L, SleepMusic.tickIntervalMs(crossfading = true))
+        assertTrue(SleepMusic.TICK_SLOW_MS >= 4 * SleepMusic.TICK_FAST_MS, "dulu 4 kali per detik, sekarang paling sering 1 kali")
+    }
+
+    @Test fun fadeStaysSmoothEnoughAtOneSecondSteps() {
+        // memudar 60 dtk dengan langkah 1 dtk: tiap langkah hanya mengubah volume ~1,7% dari volume dasar
+        val base = 0.25f; var prev = SleepMusic.volumeAt(base, 0, 60_000)
+        var maxStep = 0f
+        for (t in 1_000..60_000 step 1_000) { val v = SleepMusic.volumeAt(base, t.toLong(), 60_000); maxStep = maxOf(maxStep, prev - v); prev = v }
+        assertTrue(maxStep <= base * 0.02f, "langkah terbesar $maxStep")
+    }
+}
+
